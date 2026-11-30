@@ -12,10 +12,8 @@ _LOGGER = logging.getLogger(__name__)
 from homeassistant.components import onboarding
 from homeassistant.config_entries import (
     SOURCE_RECONFIGURE,
-    ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlow,
 )
 from homeassistant.const import (
     CONF_IP_ADDRESS,
@@ -23,15 +21,10 @@ from homeassistant.const import (
     CONF_USERNAME,
     CONF_PASSWORD,
 )
-from homeassistant.helpers import (
-    config_validation as cv,
-    device_registry as dr,
-)
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 
 from .const import (
-    CONF_IGNORE_AVAILABILITY,
     DOMAIN,
     BRIDGES_LIST,
     DEFAULT_BRIDGE,
@@ -450,48 +443,3 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
             }
 
         raise InvalidAppinfo("no_bridges")
-
-
-class DomintellOptionsFlowHandler(OptionsFlow):
-    """Handle options."""
-
-    def __init__(self, config_entry: ConfigEntry) -> None:
-        """Initialize options flow."""
-        self.config_entry = config_entry
-
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Manage Domintell options."""
-
-        if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
-
-        # create a list of Domintell device ID's that the user can select
-        # to ignore availability status
-        dev_reg = dr.async_get(self.hass)
-        entries = dr.async_entries_for_config_entry(dev_reg, self.config_entry.entry_id)
-        dev_ids = {
-            identifier[1]: entry.name
-            for entry in entries
-            for identifier in entry.identifiers
-            if identifier[0] == DOMAIN
-        }
-        # filter any non existing device id's from the list
-        cur_ids = [
-            item
-            for item in self.config_entry.options.get(CONF_IGNORE_AVAILABILITY, [])
-            if item in dev_ids
-        ]
-
-        return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_IGNORE_AVAILABILITY,
-                        default=cur_ids,
-                    ): cv.multi_select(dev_ids),
-                }
-            ),
-        )

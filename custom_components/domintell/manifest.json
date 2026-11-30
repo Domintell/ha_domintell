@@ -10,7 +10,7 @@
   "issue_tracker": "https://github.com/Domintell/hacs_domintell/issues",
   "loggers": ["domintell_bridge"],
   "quality_scale": "no_score",
-  "requirements": ["websockets==15.0.1"],
+  "requirements": ["websockets>=15.0.1"],
   "version": "0.8.0",
   "zeroconf": ["_domintellmodule._tcp.local."]
 }

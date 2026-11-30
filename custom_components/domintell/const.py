@@ -21,7 +21,6 @@ PLATFORMS = [
     Platform.NUMBER,
 ]
 
-CONF_IGNORE_AVAILABILITY = "ignore_availability"
 CONF_MODULE_TYPE = "module_type"
 CONF_MODULE_SN = "module_serial_number"
 
