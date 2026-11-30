@@ -22,7 +22,7 @@ from .domintell_api.controllers.sensors import (
 from .domintell_api.controllers.events import EventType
 from .domintell_api.iotypes import PushState, GestureState, MotionState
 from .bridge import DomintellBridge
-from .entity import DomintellEntity
+from .entity import DomintellEntity, module_found
 
 from .const import (
     DOMAIN,
@@ -49,6 +49,9 @@ async def async_setup_entry(
     def async_add_entity(event_type: EventType, resource) -> None:
         """Add entity from Domintell resource."""
         # pylint: disable=unused-argument
+        if not module_found(bridge.api, resource):
+            return
+
 
         if resource.io_type == 2:  # TypeInputIo
             async_add_entities([DomintellButton(bridge, controller, resource)])

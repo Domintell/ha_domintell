@@ -17,7 +17,7 @@ from .domintell_api import DomintellGateway
 from .domintell_api.controllers import VariablesController
 from .domintell_api.controllers.events import EventType
 from .bridge import DomintellBridge
-from .entity import DomintellEntity
+from .entity import DomintellEntity, module_found
 from .const import DOMAIN
 
 
@@ -35,6 +35,9 @@ async def async_setup_entry(
     def async_add_entity(event_type: EventType, resource) -> None:
         """Add entity from Domintell resource."""
         # pylint: disable=unused-argument
+        if not module_found(bridge.api, resource):
+            return
+
 
         if resource.is_bool_status == False and resource.is_master_only == False:
             async_add_entities([DomintellVariable(bridge, controller, resource)])

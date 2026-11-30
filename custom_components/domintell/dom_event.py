@@ -44,6 +44,9 @@ async def async_setup_domintell_events(bridge):
             return
 
         module = api.modules.get_module_of_io(resource.id)  # ie: "0A0012BF""
+        if module is None:
+            return
+
         device_uid = f"{conf_uid}_{module.id}"  # ie: "dnet02-22_0A0012BF"
 
         if hasattr(device_reg, "async_get_device_by_identifier"):
@@ -53,6 +56,9 @@ async def async_setup_domintell_events(bridge):
         else:
             # Support for older versions of HA (< 2026.8.0)
             device = device_reg.async_get_device(identifiers={(DOMAIN, device_uid)})
+
+        if device is None:
+            return
 
         if resource.state == PushState.RELEASED:
             value = "press"
@@ -96,6 +102,9 @@ async def async_setup_domintell_events(bridge):
             return
 
         module = api.modules.get_module_of_io(resource.id)
+        if module is None:
+            return
+
         device_uid = f"{conf_uid}_{module.id}"
 
         if hasattr(device_reg, "async_get_device_by_identifier"):
@@ -105,6 +114,9 @@ async def async_setup_domintell_events(bridge):
         else:
             # Support for older versions of HA (< 2026.8.0)
             device = device_reg.async_get_device(identifiers={(DOMAIN, device_uid)})
+
+        if device is None:
+            return
 
         match resource.state:
             # case GestureState.GESTURE_RIGHT:
@@ -154,6 +166,9 @@ async def async_setup_domintell_events(bridge):
             return
 
         module = api.modules.get_module_of_io(resource.id)
+        if module is None:
+            return
+
         device_uid = f"{conf_uid}_{module.id}"
 
         if hasattr(device_reg, "async_get_device_by_identifier"):
@@ -163,6 +178,9 @@ async def async_setup_domintell_events(bridge):
         else:
             # Support for older versions of HA (< 2026.8.0)
             device = device_reg.async_get_device(identifiers={(DOMAIN, device_uid)})
+
+        if device is None:
+            return
 
         match resource.state:
             case MotionState.START_DETECTION:
@@ -209,6 +227,9 @@ async def async_setup_domintell_events(bridge):
             return
 
         module = api.modules.get_module_of_io(resource.id)
+        if module is None:
+            return
+
         device_uid = f"{conf_uid}_{module.id}"
 
         if hasattr(device_reg, "async_get_device_by_identifier"):
@@ -218,6 +239,9 @@ async def async_setup_domintell_events(bridge):
         else:
             # Support for older versions of HA (< 2026.8.0)
             device = device_reg.async_get_device(identifiers={(DOMAIN, device_uid)})
+
+        if device is None:
+            return
 
         value = IR_CODE_EVENTS_TYPES[resource.key]
 

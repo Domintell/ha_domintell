@@ -196,13 +196,27 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
         ):
             return self.async_abort(reason="not_domintell_bridge")
 
-        self.ip = discovery_info.addresses[0]  # ip address V4
+        self.ip = str(discovery_info.ip_address)  # ip address V4 (IPv6 rejected above)
         self.host = discovery_info.hostname.rstrip(".")  # 'dgqg04-462.local'
         name = discovery_info.name  # 'dgqg04-462._domintellmodule._tcp.local.'
 
         index_premier_point = name.find(".")
         device_unique_id = name[:index_premier_point]  # ie: "dgqg02-253"
         self.name = device_unique_id.upper()
+
+        # Assign a unique ID to the flow and abort the flow
+        # if another flow with the same unique ID is in progress
+        await self.async_set_unique_id(device_unique_id)
+
+        # Module already configured: abort before any connection to the module.
+        # The host is only updated when the entry uses an IP address that changed;
+        # an entry that uses the mDNS name keeps it (no reload at each announce).
+        entry = self.hass.config_entries.async_entry_for_domain_unique_id(
+            DOMAIN, device_unique_id
+        )
+        if entry is not None and entry.data.get(CONF_HOST) != self.host:
+            self._abort_if_unique_id_configured(updates={CONF_HOST: self.ip})
+        self._abort_if_unique_id_configured()
 
         # The installation can be equipped with a Master and a DNETx
         # In this case we must reject the master in the discoveries
@@ -215,15 +229,6 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_abort(reason="not_domintell_bridge")
             except Exception as ex:
                 pass
-
-        # Assign a unique ID to the flow and abort the flow
-        # if another flow with the same unique ID is in progress
-        await self.async_set_unique_id(device_unique_id)
-
-        # Abort the flow if a config entry with the same unique ID exists
-        self._abort_if_unique_id_configured(
-            updates={CONF_HOST: discovery_info.host}, reload_on_update=True
-        )
 
         return await self.async_step_discovery_confirm()
 

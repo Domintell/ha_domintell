@@ -57,7 +57,7 @@ from .domintell_api.controllers.sensors import (
 )
 from .domintell_api.controllers.events import EventType, ResourceTypes
 from .bridge import DomintellBridge
-from .entity import DomintellEntity
+from .entity import DomintellEntity, module_found
 from .const import DOMAIN
 
 type ControllerType = (
@@ -707,6 +707,9 @@ async def async_setup_entry(
         def async_add_entity(event_type: EventType, resource) -> None:
             """Add entity from Domintell resource."""
             # pylint: disable=unused-argument
+            if not module_found(bridge.api, resource):
+                return
+
 
             if included := SENSORS.get(resource.target_type):
                 # Initialize default sensors

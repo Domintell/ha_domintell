@@ -57,7 +57,12 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
 
 async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
     """Unload a config entry."""
-    unload_success = await hass.data[DOMAIN][config_entry.entry_id].async_reset()
+    bridge = hass.data.get(DOMAIN, {}).get(config_entry.entry_id)
+    if bridge is None:
+        # The setup never succeeded: nothing to unload
+        return True
+
+    unload_success = await bridge.async_reset()
     if len(hass.data[DOMAIN]) == 0:
         hass.data.pop(DOMAIN)
         # hass.services.async_remove(DOMAIN)

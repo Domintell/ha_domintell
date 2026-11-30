@@ -130,6 +130,15 @@ class ModulesController(BaseController):
                 deferred_ios.append(element)
                 continue
 
+            # A module type without class must never block the whole installation
+            if not ModuleFactory().is_supported(module_type):
+                self._logger.warning(
+                    "Unsupported module type %s, IO %s ignored",
+                    module_type,
+                    element["id"],
+                )
+                continue
+
             # Create and add module instance
             if module_sn not in seen_modules:
                 seen_modules.add(module_sn)

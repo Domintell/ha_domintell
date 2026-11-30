@@ -31,7 +31,7 @@ from .domintell_api.controllers.sensors import (
 from .domintell_api.controllers.events import EventType
 from .domintell_api.iotypes import MotionState
 from .bridge import DomintellBridge
-from .entity import DomintellEntity
+from .entity import DomintellEntity, module_found
 from .const import DOMAIN
 
 type ControllerType = (MotionController | ContactController | TamperController)
@@ -90,6 +90,9 @@ async def async_setup_entry(
         def async_add_entity(event_type: EventType, resource) -> None:
             """Add entity from Domintell resource."""
             # pylint: disable=unused-argument
+            if not module_found(bridge.api, resource):
+                return
+
 
             if included := BINARY_SENSORS.get(resource.target_type):
                 # Initialize binary sensors

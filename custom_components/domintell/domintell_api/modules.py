@@ -564,6 +564,17 @@ class DPBL04(BaseModule):
         # 4 Led8cIO
 
 
+class DPBL06(BaseModule):
+    """Representation of Domintell DPBL06 module."""
+
+    def __init__(self, id: str, sw_version: str | None = None) -> None:
+        super().__init__("B86", id, sw_version)
+
+        # The DPBL06 module have the following io
+        # 6 InputIO
+        # 6 Led8cIO
+
+
 class DPBR06(BaseModule):
     """Representation of Domintell DPBR06 module."""
 
@@ -938,6 +949,7 @@ class ModuleFactory:
             "B81": DPBL01,
             "B82": DPBL02,
             "B84": DPBL04,
+            "B86": DPBL06,
             "BR6": DPBR06,
             "CL1": DPBC01,
             "CL2": DPBC02,
@@ -969,6 +981,10 @@ class ModuleFactory:
             "MBG": DMODBUS,  # ModBus generic device
             "MBA": DAIRCO,  # Air conditioner device
         }
+
+    def is_supported(self, module_type: str) -> bool:
+        """Return True if a class exists for this module type."""
+        return module_type in self._module_classes
 
     def create_module(self, module_type: str, **kwargs):
         if module_type in self._module_classes:

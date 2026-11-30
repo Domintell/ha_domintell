@@ -2,10 +2,24 @@
 
 from __future__ import annotations
 
+import logging
+
 from homeassistant.core import callback
 from homeassistant.helpers.entity import Entity
 
+from .domintell_api import DomintellGateway
 from .domintell_api.controllers.events import EventType
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def module_found(api: DomintellGateway, resource) -> bool:
+    """Return True if the module of the IO is known, to create its entity."""
+    if api.modules.get_module_of_io(resource.id) is not None:
+        return True
+
+    _LOGGER.warning("No module found for IO %s, entity not created", resource.id)
+    return False
 
 
 class DomintellEntity(Entity):

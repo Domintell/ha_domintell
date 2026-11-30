@@ -18,7 +18,7 @@ from .domintell_api import DomintellGateway
 from .domintell_api.controllers import SwitchesController, VariablesController
 from .domintell_api.controllers.events import EventType, ResourceTypes
 from .bridge import DomintellBridge
-from .entity import DomintellEntity
+from .entity import DomintellEntity, module_found
 from .const import DOMAIN
 
 type ControllerType = (SwitchesController | VariablesController)
@@ -43,6 +43,9 @@ async def async_setup_entry(
         def async_add_entity(event_type: EventType, resource) -> None:
             """Add entity from Domintell resource."""
             # pylint: disable=unused-argument
+            if not module_found(bridge.api, resource):
+                return
+
 
             add_entity_flag = True
             if controller.item_type == ResourceTypes.VARIABLE:

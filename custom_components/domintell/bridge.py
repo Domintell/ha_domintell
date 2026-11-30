@@ -78,6 +78,8 @@ class DomintellBridge:
         finally:
             if not setup_ok:
                 await self.api.close()
+                # Do not keep a closed bridge in hass.data until the next attempt
+                self.hass.data[DOMAIN].pop(self.config_entry.entry_id, None)
 
         await async_setup_devices(self)
         await async_setup_domintell_events(self)
@@ -106,20 +108,17 @@ class DomintellBridge:
         the config entry.
         """
 
-        if self.api is None:
-            return True
-
-        await self.api.close()
-
-        while self.reset_jobs:
-            self.reset_jobs.pop()()
-
-        # Unload platforms
+        # Unload platforms first: if it fails, the integration stays connected
         unload_success = await self.hass.config_entries.async_unload_platforms(
             self.config_entry, PLATFORMS
         )
 
         if unload_success:
+            await self.api.close()
+
+            while self.reset_jobs:
+                self.reset_jobs.pop()()
+
             self.hass.data[DOMAIN].pop(self.config_entry.entry_id)
 
         return unload_success

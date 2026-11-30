@@ -26,7 +26,7 @@ from .domintell_api.controllers import LightsController
 from .domintell_api.controllers.events import EventType
 from .domintell_api.const import LED_INDICATOR_IO_TYPE_LIST
 from .bridge import DomintellBridge
-from .entity import DomintellEntity
+from .entity import DomintellEntity, module_found
 from .const import DOMAIN
 
 
@@ -44,6 +44,9 @@ async def async_setup_entry(
     def async_add_entity(event_type: EventType, resource) -> None:
         """Add entity from Domintell resource."""
         # pylint: disable=unused-argument
+        if not module_found(bridge.api, resource):
+            return
+
 
         async_add_entities([DomintellLight(bridge, controller, resource)])
 
