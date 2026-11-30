@@ -37,8 +37,8 @@ class DomintellBridge:
         password: str = self.config_entry.data[CONF_PASSWORD]
         self.api = DomintellGateway(self.host, username, password)
         self._bridge_id = ""
-        # Store (this) bridge object in hass data
-        hass.data.setdefault(DOMAIN, {})[self.config_entry.entry_id] = self
+        # Store (this) bridge object in the config entry (HA frees it on unload)
+        config_entry.runtime_data = self
 
     @property
     def bridge_id(self) -> str | None:
@@ -78,8 +78,8 @@ class DomintellBridge:
         finally:
             if not setup_ok:
                 await self.api.close()
-                # Do not keep a closed bridge in hass.data until the next attempt
-                self.hass.data[DOMAIN].pop(self.config_entry.entry_id, None)
+                # Do not keep a closed bridge in the entry until the next attempt
+                del self.config_entry.runtime_data
 
         await async_setup_devices(self)
         await async_setup_domintell_events(self)
@@ -119,8 +119,6 @@ class DomintellBridge:
             while self.reset_jobs:
                 self.reset_jobs.pop()()
 
-            self.hass.data[DOMAIN].pop(self.config_entry.entry_id)
-
         return unload_success
 
 
@@ -138,3 +136,6 @@ async def _update_listener(hass: core.HomeAssistant, entry: ConfigEntry) -> None
 #             data={"host": host},
 #         )
 #     )
+
+
+type DomintellConfigEntry = ConfigEntry[DomintellBridge]

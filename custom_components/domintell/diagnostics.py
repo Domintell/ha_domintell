@@ -10,7 +10,6 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
 from .bridge import DomintellBridge
-from .const import DOMAIN
 
 # Network address and credentials are hidden. The identifiers of the modules
 # and IOs are kept: without them nothing can be diagnosed.
@@ -22,7 +21,7 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
 
-    bridge: DomintellBridge = hass.data[DOMAIN][entry.entry_id]
+    bridge: DomintellBridge = entry.runtime_data
     data = await bridge.api.get_diagnostics()
     data["entry"] = dict(entry.data)
     return async_redact_data(data, TO_REDACT)
@@ -33,5 +32,5 @@ async def async_get_config_entry_diagnostics(
 # ) -> dict[str, Any]:
 #     """Return diagnostics for a device."""
 
-#     bridge: DomintellBridge = hass.data[DOMAIN][entry.entry_id]
+#     bridge: DomintellBridge = entry.runtime_data
 #     return await bridge.api.get_diagnostics()

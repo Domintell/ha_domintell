@@ -16,6 +16,7 @@ from homeassistant.components.device_automation import (
     InvalidDeviceAutomationConfig,
 )
 from homeassistant.components.homeassistant.triggers import event as event_trigger
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback, HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.typing import ConfigType
@@ -43,9 +44,6 @@ async def async_get_triggers(
     hass: HomeAssistant, device_id: str
 ) -> list[dict[str, Any]]:
     """List device triggers for Domintell devices."""
-    if DOMAIN not in hass.data:
-        return []
-
     dev_reg = dr.async_get(hass)
     device_entry = dev_reg.async_get(device_id)
     if device_entry is None:
@@ -54,10 +52,15 @@ async def async_get_triggers(
     triggers: list[dict[str, Any]] = []
 
     for conf_entry_id in device_entry.config_entries:
-        if conf_entry_id not in hass.data[DOMAIN]:
+        config_entry = hass.config_entries.async_get_entry(conf_entry_id)
+        if (
+            config_entry is None
+            or config_entry.domain != DOMAIN
+            or config_entry.state is not ConfigEntryState.LOADED
+        ):
             continue
 
-        bridge = hass.data[DOMAIN][conf_entry_id]
+        bridge = config_entry.runtime_data
         api = bridge.api
 
         identifier = get_domintell_device_id(device_entry)

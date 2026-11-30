@@ -78,7 +78,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up sensor from Config Entry."""
-    bridge: DomintellBridge = hass.data[DOMAIN][config_entry.entry_id]
+    bridge: DomintellBridge = config_entry.runtime_data
     api: DomintellGateway = bridge.api
     controller = api.sensors
 

@@ -8,14 +8,13 @@ _LOGGER = logging.getLogger(__name__)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
-from homeassistant.config_entries import ConfigEntry
 
-from .bridge import DomintellBridge
+from .bridge import DomintellBridge, DomintellConfigEntry
 from .const import DOMAIN
 from .domintell_api.gateway import gen_module_info
 
 
-async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, config_entry: DomintellConfigEntry) -> bool:
     """Set up a config entry."""
 
     # Setup the bridge instance
@@ -55,18 +54,15 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, config_entry: DomintellConfigEntry) -> bool:
     """Unload a config entry."""
-    bridge = hass.data.get(DOMAIN, {}).get(config_entry.entry_id)
+    bridge: DomintellBridge | None = getattr(config_entry, "runtime_data", None)
     if bridge is None:
         # The setup never succeeded: nothing to unload
         return True
 
-    unload_success = await bridge.async_reset()
-    if len(hass.data[DOMAIN]) == 0:
-        hass.data.pop(DOMAIN)
-        # hass.services.async_remove(DOMAIN)
-    return unload_success
+    # HA removes runtime_data itself when the unload succeeds
+    return await bridge.async_reset()
 
 
 # async def async_remove_entry(hass, config_entry) -> None:
