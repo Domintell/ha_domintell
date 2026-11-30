@@ -6,14 +6,18 @@
         "title": "Configurer l'appareil",
         "description": "Entrez les informations demandées pour intégrer votre installation Domintell à Home Assistant.",
         "data": {
-          "host": "host",
+          "host": "Hôte",
           "module_type": "Type de module",
-          "module_serial_number": "Numéro de série"
+          "module_serial_number": "Numéro de série",
+          "username": "Nom d'utilisateur",
+          "password": "Mot de passe"
         },
         "data_description": {
           "host": "Le nom d'hôte ou l'adresse IP de votre pont Domintell",
           "module_type": "Le type de module",
-          "module_serial_number": "Le numéro de série du module"
+          "module_serial_number": "Le numéro de série du module",
+          "username": "Laisser vide si aucun utilisateur n'est défini sur le pont",
+          "password": "Laisser vide si aucun utilisateur n'est défini sur le pont"
         }
       },
       "select_module": {
@@ -32,19 +36,39 @@
         "title": "Reconfigurer l'appareil",
         "description": "Mettre à jour la configuration pour {serial}.",
         "data": {
-          "host": "host"
+          "host": "Hôte",
+          "username": "Nom d'utilisateur",
+          "password": "Mot de passe"
         },
         "data_description": {
-          "host": "Le nom d'hôte ou l'adresse IP de votre pont Domintell"
+          "host": "Le nom d'hôte ou l'adresse IP de votre pont Domintell",
+          "username": "Laisser vide si aucun utilisateur n'est défini sur le pont",
+          "password": "Laisser vide si aucun utilisateur n'est défini sur le pont"
         }
       },
       "discovery_confirm": {
         "title": "Confirmer",
-        "description": "Voulez-vous configurer le pont ({serial}) sur {host} ?"
+        "description": "Voulez-vous configurer le pont ({serial}) sur {host} ?",
+        "data": {
+          "username": "Nom d'utilisateur",
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "username": "Laisser vide si aucun utilisateur n'est défini sur le pont",
+          "password": "Laisser vide si aucun utilisateur n'est défini sur le pont"
+        }
       },
       "reauth_confirm": {
         "title": "Réauthentification",
-        "description": "L'intégration Domintell doit ré-authentifier votre compte."
+        "description": "L'intégration Domintell doit ré-authentifier votre compte.",
+        "data": {
+          "username": "Nom d'utilisateur",
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "username": "Laisser vide si aucun utilisateur n'est défini sur le pont",
+          "password": "Laisser vide si aucun utilisateur n'est défini sur le pont"
+        }
       }
     },
     "error": {
@@ -54,7 +78,7 @@
       "invalid_host": "Nom d'hôte ou adresse IP non valide",
       "invalid_credentials": "Le nom d'utilisateur et/ou le mot de passe sont invalides",
       "max_connection": "Le nombre maximal de clients connectés au pont Domintell est atteint",
-      "connection_refused": "L'appareil a refuser la connexion. Assurez-vous que vous avez entré la bonne adresse IP ou nom d'hôte. Si votre installation est munie d'un module DNET, entrez les informations de celui-ci.",
+      "connection_refused": "L'appareil a refusé la connexion. Assurez-vous que vous avez entré la bonne adresse IP ou nom d'hôte. Si votre installation est munie d'un Master et d'un DNET, connectez vous sur le DNET.",
       "network_error": "Appareil inaccessible, assurez-vous que vous avez entré la bonne adresse IP ou nom d'hôte et que l'appareil est disponible sur votre réseau.",
       "unknown_error": "Erreur inattendue",
       "unknown": "Erreur inattendue"
@@ -75,10 +99,11 @@
       "not_domintell_bridge": "Ce n'est pas un pont Domintell, l'appareil détecté ne correspond pas",
       "invalid_credentials": "Le nom d'utilisateur et/ou le mot de passe sont invalides",
       "max_connection": "Le nombre maximal de clients connectés au pont Domintell est atteint",
-      "connection_refused": "L'appareil a refuser la connexion. Assurez-vous que vous avez entré la bonne adresse IP ou nom d'hôte. Si votre installation est munie d'un Master et d'un DNET, connectez vous sur le DNET.",
+      "connection_refused": "L'appareil a refusé la connexion. Assurez-vous que vous avez entré la bonne adresse IP ou nom d'hôte. Si votre installation est munie d'un module DNET, entrez les informations de celui-ci.",
       "network_error": "Appareil inaccessible, assurez-vous que vous avez entré la bonne adresse IP ou nom d'hôte et que l'appareil est disponible sur votre réseau.",
       "unknown_error": "Erreur inattendue",
-      "unknown": "Erreur inattendue"
+      "unknown": "Erreur inattendue",
+      "invalid_host": "Nom d'hôte ou adresse IP invalide"
     }
   },
   "entity": {
@@ -178,7 +203,143 @@
           "night": "Nuit",
           "day": "Jour"
         }
+      },
+      "volume": {
+        "name": "Volume"
       }
+    },
+    "binary_sensor": {
+      "motion": {
+        "name": "Mouvement"
+      },
+      "contact": {
+        "name": "Ouverture"
+      },
+      "tamper": {
+        "name": "Sabotage"
+      }
+    },
+    "event": {
+      "button": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "released": "Relâché",
+              "start_short_push": "Début d'appui court",
+              "end_short_push": "Fin d'appui court",
+              "start_long_push": "Début d'appui long",
+              "end_long_push": "Fin d'appui long",
+              "pressed": "Appuyé",
+              "ring": "Sonnerie"
+            }
+          }
+        }
+      },
+      "gesture": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "gesture_up": "Geste vers le haut",
+              "gesture_down": "Geste vers le bas"
+            }
+          }
+        }
+      },
+      "motion": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "start_detection": "Début de détection",
+              "end_detection": "Fin de détection"
+            }
+          }
+        }
+      },
+      "ir_detector": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "no_key": "Aucune touche",
+              "key_01": "Touche 1",
+              "key_02": "Touche 2",
+              "key_03": "Touche 3",
+              "key_04": "Touche 4",
+              "key_05": "Touche 5",
+              "key_06": "Touche 6",
+              "key_07": "Touche 7",
+              "key_08": "Touche 8",
+              "key_09": "Touche 9",
+              "key_10": "Touche 10",
+              "key_11": "Touche 11",
+              "key_12": "Touche 12",
+              "key_13": "Touche 13",
+              "key_14": "Touche 14",
+              "key_15": "Touche 15",
+              "key_16": "Touche 16",
+              "key_17": "Touche 17",
+              "key_18": "Touche 18",
+              "key_19": "Touche 19",
+              "key_20": "Touche 20",
+              "key_21": "Touche 21",
+              "key_22": "Touche 22",
+              "key_23": "Touche 23",
+              "key_24": "Touche 24",
+              "key_25": "Touche 25",
+              "key_26": "Touche 26",
+              "key_27": "Touche 27",
+              "key_28": "Touche 28",
+              "key_29": "Touche 29",
+              "key_30": "Touche 30",
+              "key_31": "Touche 31",
+              "key_32": "Touche 32"
+            }
+          }
+        }
+      }
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "press": "Appuyé",
+      "short_press": "Appui court",
+      "long_press": "Appui long",
+      "gesture_up": "Geste vers le haut",
+      "gesture_down": "Geste vers le bas",
+      "start_detection": "Début de détection",
+      "end_detection": "Fin de détection",
+      "no_key": "Aucune touche",
+      "key_01": "Touche 1",
+      "key_02": "Touche 2",
+      "key_03": "Touche 3",
+      "key_04": "Touche 4",
+      "key_05": "Touche 5",
+      "key_06": "Touche 6",
+      "key_07": "Touche 7",
+      "key_08": "Touche 8",
+      "key_09": "Touche 9",
+      "key_10": "Touche 10",
+      "key_11": "Touche 11",
+      "key_12": "Touche 12",
+      "key_13": "Touche 13",
+      "key_14": "Touche 14",
+      "key_15": "Touche 15",
+      "key_16": "Touche 16",
+      "key_17": "Touche 17",
+      "key_18": "Touche 18",
+      "key_19": "Touche 19",
+      "key_20": "Touche 20",
+      "key_21": "Touche 21",
+      "key_22": "Touche 22",
+      "key_23": "Touche 23",
+      "key_24": "Touche 24",
+      "key_25": "Touche 25",
+      "key_26": "Touche 26",
+      "key_27": "Touche 27",
+      "key_28": "Touche 28",
+      "key_29": "Touche 29",
+      "key_30": "Touche 30",
+      "key_31": "Touche 31",
+      "key_32": "Touche 32"
     }
   }
 }

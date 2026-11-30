@@ -8,12 +8,16 @@
         "data": {
           "host": "[%key:common::config_flow::data::host%]",
           "module_type": "Module type",
-          "module_serial_number": "Serial number"
+          "module_serial_number": "Serial number",
+          "username": "[%key:common::config_flow::data::username%]",
+          "password": "[%key:common::config_flow::data::password%]"
         },
         "data_description": {
           "host": "The hostname or IP address of your Domintell bridge",
           "module_type": "The module type",
-          "module_serial_number": "The serial number of module"
+          "module_serial_number": "The serial number of module",
+          "username": "Leave empty if no user is defined on the bridge",
+          "password": "Leave empty if no user is defined on the bridge"
         }
       },
       "select_module": {
@@ -31,20 +35,40 @@
       "reconfigure": {
         "title": "Reconfigure device",
         "data": {
-          "host": "[%key:common::config_flow::data::host%]"
+          "host": "[%key:common::config_flow::data::host%]",
+          "username": "[%key:common::config_flow::data::username%]",
+          "password": "[%key:common::config_flow::data::password%]"
         },
         "description": "Update configuration for {serial}.",
         "data_description": {
-          "host": "The hostname or IP address of your Domintell bridge"
+          "host": "The hostname or IP address of your Domintell bridge",
+          "username": "Leave empty if no user is defined on the bridge",
+          "password": "Leave empty if no user is defined on the bridge"
         }
       },
       "discovery_confirm": {
         "title": "Confirm",
-        "description": "Do you want to set up the bridge ({serial}) at {host}?"
+        "description": "Do you want to set up the bridge ({serial}) at {host}?",
+        "data": {
+          "username": "[%key:common::config_flow::data::username%]",
+          "password": "[%key:common::config_flow::data::password%]"
+        },
+        "data_description": {
+          "username": "Leave empty if no user is defined on the bridge",
+          "password": "Leave empty if no user is defined on the bridge"
+        }
       },
       "reauth_confirm": {
         "title": "Reauth",
-        "description": "The Domintell integration needs to re-authenticate your account."
+        "description": "The Domintell integration needs to re-authenticate your account.",
+        "data": {
+          "username": "[%key:common::config_flow::data::username%]",
+          "password": "[%key:common::config_flow::data::password%]"
+        },
+        "data_description": {
+          "username": "Leave empty if no user is defined on the bridge",
+          "password": "Leave empty if no user is defined on the bridge"
+        }
       }
     },
     "error": {
@@ -77,7 +101,8 @@
       "connection_refused": "The device refused the connection. Make sure you entered the correct IP address or hostname. If your installation has a DNET module, enter the information of this one.",
       "network_error": "Device unreachable, make sure you have entered the correct IP address or hostname and that the device is available on your network.",
       "unknown_error": "[%key:common::config_flow::error::unknown%]",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "unknown": "[%key:common::config_flow::error::unknown%]",
+      "invalid_host": "[%key:common::config_flow::error::invalid_host%]"
     }
   },
   "entity": {
@@ -177,7 +202,143 @@
           "night": "Night",
           "day": "Day"
         }
+      },
+      "volume": {
+        "name": "Volume"
       }
+    },
+    "binary_sensor": {
+      "motion": {
+        "name": "Motion"
+      },
+      "contact": {
+        "name": "Opening"
+      },
+      "tamper": {
+        "name": "Tamper"
+      }
+    },
+    "event": {
+      "button": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "released": "Released",
+              "start_short_push": "Start of short push",
+              "end_short_push": "End of short push",
+              "start_long_push": "Start of long push",
+              "end_long_push": "End of long push",
+              "pressed": "Pressed",
+              "ring": "Ring"
+            }
+          }
+        }
+      },
+      "gesture": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "gesture_up": "Gesture up",
+              "gesture_down": "Gesture down"
+            }
+          }
+        }
+      },
+      "motion": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "start_detection": "Start of detection",
+              "end_detection": "End of detection"
+            }
+          }
+        }
+      },
+      "ir_detector": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "no_key": "No key",
+              "key_01": "Key 1",
+              "key_02": "Key 2",
+              "key_03": "Key 3",
+              "key_04": "Key 4",
+              "key_05": "Key 5",
+              "key_06": "Key 6",
+              "key_07": "Key 7",
+              "key_08": "Key 8",
+              "key_09": "Key 9",
+              "key_10": "Key 10",
+              "key_11": "Key 11",
+              "key_12": "Key 12",
+              "key_13": "Key 13",
+              "key_14": "Key 14",
+              "key_15": "Key 15",
+              "key_16": "Key 16",
+              "key_17": "Key 17",
+              "key_18": "Key 18",
+              "key_19": "Key 19",
+              "key_20": "Key 20",
+              "key_21": "Key 21",
+              "key_22": "Key 22",
+              "key_23": "Key 23",
+              "key_24": "Key 24",
+              "key_25": "Key 25",
+              "key_26": "Key 26",
+              "key_27": "Key 27",
+              "key_28": "Key 28",
+              "key_29": "Key 29",
+              "key_30": "Key 30",
+              "key_31": "Key 31",
+              "key_32": "Key 32"
+            }
+          }
+        }
+      }
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "press": "Pressed",
+      "short_press": "Short press",
+      "long_press": "Long press",
+      "gesture_up": "Gesture up",
+      "gesture_down": "Gesture down",
+      "start_detection": "Start of detection",
+      "end_detection": "End of detection",
+      "no_key": "No key",
+      "key_01": "Key 1",
+      "key_02": "Key 2",
+      "key_03": "Key 3",
+      "key_04": "Key 4",
+      "key_05": "Key 5",
+      "key_06": "Key 6",
+      "key_07": "Key 7",
+      "key_08": "Key 8",
+      "key_09": "Key 9",
+      "key_10": "Key 10",
+      "key_11": "Key 11",
+      "key_12": "Key 12",
+      "key_13": "Key 13",
+      "key_14": "Key 14",
+      "key_15": "Key 15",
+      "key_16": "Key 16",
+      "key_17": "Key 17",
+      "key_18": "Key 18",
+      "key_19": "Key 19",
+      "key_20": "Key 20",
+      "key_21": "Key 21",
+      "key_22": "Key 22",
+      "key_23": "Key 23",
+      "key_24": "Key 24",
+      "key_25": "Key 25",
+      "key_26": "Key 26",
+      "key_27": "Key 27",
+      "key_28": "Key 28",
+      "key_29": "Key 29",
+      "key_30": "Key 30",
+      "key_31": "Key 31",
+      "key_32": "Key 32"
     }
   }
 }

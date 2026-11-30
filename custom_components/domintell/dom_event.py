@@ -165,6 +165,10 @@ async def async_setup_domintell_events(bridge):
         if not isinstance(resource.state, MotionState):
             return
 
+        # First status after startup: it is the current state, not a detection
+        if resource.previous_state == MotionState.UNKNOWN:
+            return
+
         module = api.modules.get_module_of_io(resource.id)
         if module is None:
             return

@@ -1,4 +1,5 @@
 import asyncio
+import socket
 import ssl
 import re
 import enum
@@ -77,7 +78,7 @@ def parse_discover(message: str) -> dict | None:
                 module_ip: str = parts[1] if parts[1] != "0" else parts[2]
                 serial_number: str = parts[4].upper()  # id: "54000001"
                 model: str = parts[0].rsplit(" ", 1)[1]  # "DGQG04"
-                module_number: int = int(serial_number[3:])  # 1
+                module_number: int = int(serial_number[2:], 16)  # hexadecimal: 5D000093 -> 147
                 name: str = model + "-" + str(module_number)  # "DGQG04-1"
                 return {
                     "id": serial_number,
@@ -348,11 +349,9 @@ class DomintellClient:
             await self._close()
 
             if self._exit_on_error:
-                if str(ex) in (
-                    "[Errno 11001] getaddrinfo failed",
-                    "[Errno -5] Name has no usable address",
-                    "[Errno -2] Name does not resolve",
-                ):
+                if isinstance(ex, socket.gaierror):
+                    # Name resolution error, whatever the system or the language
+                    # (Windows 11001, Linux -2, -3, -5...)
                     raise TimeoutError(ex) from ex
                 else:
                     # Keep the original error (its type is used by the config flow)

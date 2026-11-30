@@ -83,10 +83,12 @@ class EventsController:
     def __init__(self, gateway) -> None:
         """Initialize instance."""
         self._gateway = gateway
-        self._logger = gateway._logger
+        self._logger = gateway.logger
         self._subscribers: list[EventSubscriptionType] = []
         self._status = ConnectionState.DISCONNECTED
         self._bg_tasks: list[asyncio.Task] = []
+        # Strong references to the callback tasks (asyncio keeps weak ones)
+        self._tasks: set[asyncio.Task] = set()
         self._event_queue = asyncio.Queue()
         self._event_history = deque(maxlen=25)
 
@@ -149,6 +151,14 @@ class EventsController:
         self._subscribers.append(subscription)
         return unsubscribe
 
+    def _task_done(self, task: asyncio.Task) -> None:
+        """Forget a finished callback task and log its error, if any."""
+        self._tasks.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            self._logger.error(
+                "Error in event callback: %r", task.exception(), exc_info=task.exception()
+            )
+
     def emit(self, event_type: EventType, data: dict | None = None) -> None:
         """Emit event to all listeners."""
         for callback, event_filter, resource_filter in self._subscribers:
@@ -161,7 +171,9 @@ class EventsController:
             ):
                 continue
             if iscoroutinefunction(callback):
-                asyncio.create_task(callback(event_type, data))
+                task = asyncio.create_task(callback(event_type, data))
+                self._tasks.add(task)
+                task.add_done_callback(self._task_done)
             else:
                 callback(event_type, data)
 
@@ -199,8 +211,9 @@ class EventsController:
             # print(status)
 
             # Split data in atomic event
+            # (TypeIrIo 9: one IO with 2 values [key, push_state], never split)
             if (
-                status.io_type not in [8, 12, 16, 17, 24, 29, 41, 51]
+                status.io_type not in [8, 9, 12, 16, 17, 24, 29, 41, 51]
                 and len(status.data) > 1
             ):
                 # Case of module_type PRL number of io is configurable

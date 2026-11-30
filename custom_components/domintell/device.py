@@ -119,8 +119,9 @@ def async_remove_stale_entries(bridge: DomintellBridge) -> None:
     hass = bridge.hass
     api: DomintellGateway = bridge.api
 
-    if len(api.modules) == 0:
-        # Incomplete data: never remove anything
+    if not any(len(module) > 0 for module in api.modules):
+        # Empty or incomplete APPINFO: never remove anything. The gateway module
+        # created from the config entry has no IO, so it does not count.
         return
 
     # Only identifiers built by this integration are checked, others are never removed

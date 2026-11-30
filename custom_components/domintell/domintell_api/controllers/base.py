@@ -20,8 +20,18 @@ class BaseController:
         self._items: dict = {}
         self._subscribers: dict[str, EventSubscriptionType] = {ID_FILTER_ALL: []}
         self._gateway = gateway
-        self._logger = self._gateway._logger
+        self._logger = self._gateway.logger
         self._initialized = False
+        # Strong references to the callback tasks (asyncio keeps weak ones)
+        self._tasks: set[asyncio.Task] = set()
+
+    def _task_done(self, task: asyncio.Task) -> None:
+        """Forget a finished callback task and log its error, if any."""
+        self._tasks.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            self._logger.error(
+                "Error in event callback: %r", task.exception(), exc_info=task.exception()
+            )
 
     @property
     def items(self) -> list:
@@ -167,6 +177,8 @@ class BaseController:
                     continue
                 # Dispatch the full resource object to the callback
                 if iscoroutinefunction(callback):
-                    asyncio.create_task(callback(event_type, current_item))
+                    task = asyncio.create_task(callback(event_type, current_item))
+                    self._tasks.add(task)
+                    task.add_done_callback(self._task_done)
                 else:
                     callback(event_type, current_item)

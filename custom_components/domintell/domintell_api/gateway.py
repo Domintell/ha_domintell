@@ -2,6 +2,7 @@ import asyncio
 import time
 from collections.abc import Callable
 import logging
+from enum import Enum
 from typing import Any
 
 from .const import get_module_type_num_by_model
@@ -46,6 +47,35 @@ def gen_module_info(serial_number_text):
         return None
     else:
         return module_info
+
+
+def diagnostic_value(value: Any) -> Any:
+    """Convert a value (IO state, event...) into a JSON compatible value."""
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, Enum):
+        return value.name
+    if isinstance(value, dict):
+        return {str(key): diagnostic_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [diagnostic_value(item) for item in value]
+    if hasattr(value, "as_dict"):
+        return diagnostic_value(value.as_dict())
+    if hasattr(value, "__dict__"):
+        return diagnostic_value(vars(value))
+    return str(value)
+
+
+def has_real_ios(ios: list) -> bool:
+    """True if the APPINFO contains at least one real IO.
+
+    The header lines of the modules without IO (io_type 0, io_offset 0) do not
+    count: an APPINFO with only those lines is considered empty.
+    """
+    return any(
+        io is not None and not (io["io_type"] == 0 and io["io_offset"] == 0)
+        for io in ios
+    )
 
 
 def get_changed_dictionaries(old_list, new_list):
@@ -160,6 +190,11 @@ class DomintellGateway:
         self._gateway_info = info
 
     @property
+    def logger(self) -> logging.Logger:
+        """Return the logger of this gateway (used by the controllers)."""
+        return self._logger
+
+    @property
     def host(self) -> str:
         """Return the hostname of the gateway."""
         return self._host
@@ -265,6 +300,11 @@ class DomintellGateway:
             if self._initialized:
                 new_app = LpAppInfo(appinfo)
 
+                if not has_real_ios(new_app.ios):
+                    # Empty APPINFO (e.g. gateway restarting): never remove anything
+                    self._logger.warning("Empty APPINFO received, ignored")
+                    return
+
                 io_removed, io_added = get_changed_dictionaries(
                     self._app.ios, new_app.ios
                 )
@@ -346,7 +386,13 @@ class DomintellGateway:
         else:
             my_master = None
 
-        module_gateway = my_dnet if my_dnet else (my_master if my_master else None)
+        # A DNET is always the gateway, even without IO (a module without IO is
+        # falsy because BaseModule defines __len__). The master keeps the
+        # truth test: a master without IO is not taken as the gateway, so that
+        # an unlisted DNET is found from the config entry or the discovery.
+        if my_dnet is not None:
+            return my_dnet
+        module_gateway = my_master if my_master else None
 
         return module_gateway
 
@@ -415,25 +461,23 @@ class DomintellGateway:
         """Return a dict with diagnostic information for debugging and support purposes."""
         result = {}
 
-        # Add raw data of appinfo
-        result["appinfo"] = self._app.app_info or ""
+        # Add raw data of appinfo (not received yet: empty, that is a useful information)
+        result["appinfo"] = self._app.app_info if self._app is not None else ""
 
         # Add list of IOs
-        result["ios"] = self._app.ios or []
+        result["ios"] = self._app.ios if self._app is not None else []
 
-        # Add full state to result
+        # Add full state to result (states are objects: converted to JSON values)
         full_state = []
-        if len(self.modules) > 0:
-            for module in self.modules:
-                for io in module.values():
-                    full_state.append({"id": io.id, "state": io.state})
+        for module in self.modules:
+            for io in module.values():
+                full_state.append({"id": io.id, "state": diagnostic_value(io.state)})
 
         result["full_state"] = full_state
 
         # Add last event messages to result
-        last_events = []
-        for item in self._events.last_events:
-            last_events.append(item)
-        result["events"] = last_events
+        result["events"] = [
+            diagnostic_value(dict(item)) for item in self._events.last_events
+        ]
 
         return result

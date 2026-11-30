@@ -9,7 +9,7 @@ import logging
 
 _LOGGER = logging.getLogger(__name__)
 
-from homeassistant.components import onboarding, zeroconf
+from homeassistant.components import onboarding
 from homeassistant.config_entries import (
     SOURCE_RECONFIGURE,
     ConfigEntry,
@@ -27,6 +27,7 @@ from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
 )
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 
 from .const import (
@@ -184,7 +185,7 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_zeroconf(
-        self, discovery_info: zeroconf.ZeroconfServiceInfo
+        self, discovery_info: ZeroconfServiceInfo
     ) -> ConfigFlowResult:
         errors = {}
         # _LOGGER.warning(f"---->discovery_info : {discovery_info}")
@@ -439,7 +440,8 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
 
         # Case where no Master and no DNET found in the modules list
         # Try to recover information from discover command in LP (only from LP Version 43.7)
-        server_info = gateway._client.server_info
+        # (no gateway_info is set here: gateway_info gives the discovery data)
+        server_info = gateway.gateway_info
         if server_info is not None:
             return {
                 "id": server_info["id"],

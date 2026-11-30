@@ -88,6 +88,7 @@ class DomintellButton(DomintellEntity, EventEntity):
 
         self._name = self._resource.io_name
         self._attr_has_entity_name = True
+        self._attr_translation_key = "button"  # translated event types
         self._attr_should_poll = False
         self._attr_assumed_state = False
         self._attr_device_class = EventDeviceClass.BUTTON
@@ -185,6 +186,7 @@ class DomintellGesture(DomintellEntity, EventEntity):
 
         self._name = self._resource.io_name
         self._attr_has_entity_name = True
+        self._attr_translation_key = "gesture"  # translated event types
         self._attr_should_poll = False
         self._attr_assumed_state = False
         self._attr_device_class = EventDeviceClass.BUTTON
@@ -266,6 +268,7 @@ class DomintellMotion(DomintellEntity, EventEntity):
 
         self._name = self._resource.io_name
         self._attr_has_entity_name = True
+        self._attr_translation_key = "motion"  # translated event types
         self._attr_should_poll = False
         self._attr_assumed_state = False
         self._attr_device_class = EventDeviceClass.MOTION
@@ -297,6 +300,10 @@ class DomintellMotion(DomintellEntity, EventEntity):
             return
 
         if event_type == EventType.RESOURCE_UPDATED:
+            # First status after startup: it is the current state, not a detection
+            if resource.previous_state == MotionState.UNKNOWN:
+                return
+
             match resource.state:
                 case MotionState.START_DETECTION:
                     value = "start_detection"
@@ -336,6 +343,7 @@ class DomintellIrDetector(DomintellEntity, EventEntity):
 
         self._name = self._resource.io_name
         self._attr_has_entity_name = True
+        self._attr_translation_key = "ir_detector"  # translated event types
         self._attr_should_poll = False
         self._attr_assumed_state = False
         self._attr_device_class = EventDeviceClass.BUTTON

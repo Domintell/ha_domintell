@@ -490,17 +490,17 @@ class ColorRGBWI:
 
         if args:
             if len(args) == 1 and isinstance(args[0], list):
-                if len(args[0]) != 4:
+                if len(args[0]) != 5:
                     raise ValueError("The list must contain exactly 5 values")
                 self.r, self.g, self.b, self.w, self.i = args[0]
             else:
-                self.r, self.g, self.b, self.w = args
+                self.r, self.g, self.b, self.w, self.i = args
         elif kwargs:
             self.r: int = kwargs.get("r", 0)
             self.g: int = kwargs.get("g", 0)
             self.b: int = kwargs.get("b", 0)
             self.w: int = kwargs.get("w", 0)
-            self.w: int = kwargs.get("i", 0)
+            self.i: int = kwargs.get("i", 0)
         else:
             raise TypeError(
                 "The constructor expects either a list or a dictionary of 5 values"
@@ -2569,6 +2569,8 @@ class MovIO(BaseIO):
         super().__init__(**kwargs)
         self._gateway = gateway
         self._state: MotionState = MotionState.UNKNOWN
+        # State before the last status: UNKNOWN for the 1st status after startup
+        self._previous_state: MotionState = MotionState.UNKNOWN
 
     @property
     def motion(self) -> bool:
@@ -2580,7 +2582,12 @@ class MovIO(BaseIO):
 
     @state.setter
     def state(self, state: MotionState) -> None:
+        self._previous_state = self._state
         self._state = state
+
+    @property
+    def previous_state(self) -> MotionState:
+        return self._previous_state
 
     async def update_state(self) -> None:
         await self._send_command("Get Status")

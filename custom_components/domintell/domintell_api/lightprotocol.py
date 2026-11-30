@@ -303,6 +303,12 @@ class LpStatus:
                 data = [speed, aux1, aux2]
             except ValueError as ex:
                 raise ValueError("Invalid raw data (not in hexadecimal format)") from ex
+        elif self._io_type == 9 and self._data_type == "C":  # TypeIrIo (DDIR01)
+            # Raw Data Format: "Cxx" -> xx = code of the received key (not a bit mask)
+            try:
+                data = [int(self._raw_data.replace(" ", "0"), 16)]
+            except ValueError as ex:
+                raise ValueError("Invalid raw data (not in hexadecimal format)") from ex
         elif self._io_type == 45:  # TypeClock
             # Raw Data Format: "17:16:34 7F 00/00/00 00:00:00"
             # TODO can be used the number as io_offset
@@ -617,7 +623,7 @@ class LpStatus:
                 "CL1",
                 "CL2",
                 "CL4",
-                "CL8",
+                "CL6",
             ):
                 self._io_type = 15  # TypeLed8cIo
             elif self._module_type in ("TRV", "TPV"):
@@ -1270,7 +1276,7 @@ class LpAppInfo:
         return result
 
     def _parse_new_gen_line(self, line: str):
-        extra_info: list[str] | None = None
+        extra_info: list[str] = []  # no 8th field: empty list (never None)
         elements = line.split("/")
 
         if len(elements) < 7:
@@ -1438,6 +1444,14 @@ def convert_legacy_to_new_gen(legacy_status: LpStatus) -> list[LpStatus] | None:
     if not legacy_status.is_legacy:
         return [legacy_status]
 
+    if legacy_status.io_type == 9:  # TypeIrIo (DDIR01: "Cxx", xx = key code)
+        # newGen format: [key, push_state]
+        status = copy.deepcopy(legacy_status)
+        status._legacy = False
+        key = legacy_status.data[0]
+        status._data = [key, 5 if key != 0 else 0]
+        return [status]
+
     if legacy_status.module_type in SHUTTERS_MODULE_TYPE_LIST:
         # "V24" (1 output), "TPV" (2 outputs), "TRV" (4 outputs)
         # V24 -> data = [a]
@@ -1549,15 +1563,6 @@ def convert_legacy_to_new_gen(legacy_status: LpStatus) -> list[LpStatus] | None:
         elif legacy_status.io_type in (10, 15, 20, 60):
             legacy_status._legacy = False
             new_gen_status_list = [legacy_status]
-
-        elif legacy_status.io_type == 9:  # TypeIrIo
-            # Format: [key, push_state]
-            status = copy.deepcopy(legacy_status)
-            status._legacy = False
-            status.data[0] = legacy_status.data[0]
-            status.data[1] = 5 if status.data[0] != 0 else 0
-
-            new_gen_status_list.append(status)
 
         elif legacy_status.io_type == 60:  # TypeLedRgbIo
             legacy_status._legacy = False
