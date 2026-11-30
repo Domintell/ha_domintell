@@ -39,6 +39,13 @@ SIMPLE_PRESS_EVENTS_TYPES = [
     "end_short_push",
 ]
 
+# Doorstation (DST): a doorbell event entity must offer the standard "ring" type,
+# sent at the start of the push instead of "start_short_push" (HA 2027.4)
+DOORBELL_EVENTS_TYPES = [
+    "ring",
+    "end_short_push",
+]
+
 BUTTON_DEVICE_TRIGGERS_TYPES = [
     "press",
     "short_press",

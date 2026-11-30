@@ -5,6 +5,10 @@ class DomintellException(Exception):
     """Base exception for domintell."""
 
 
+class CannotConnect(DomintellException):
+    """Connection to the gateway failed (the original error is in __cause__)."""
+
+
 class MaxConnectedClient(DomintellException):
     """Max connected clients reached."""
 

@@ -2210,7 +2210,7 @@ class IrIO(BaseIO):
     """domintell IrIO reprensentation."""
 
     def __init__(self, gateway, **kwargs) -> None:
-        kwargs["io_type"] = IO_TYPES_INT.get("TypeIrIO", 9)
+        kwargs["io_type"] = IO_TYPES_INT.get("TypeIrIo", 9)
 
         # Set io_name to default if empty (ie: "IrIO #01")
         if kwargs["io_name"] == "":
@@ -2931,6 +2931,7 @@ class ElecIO(BaseIO):
         super().__init__(**kwargs)
         self._gateway = gateway
         self._state: ElectricityState = ElectricityState()  # Default values @ 0
+        self._state_received = False  # True after the first status of the module
 
         # Process configuration
         try:
@@ -2953,6 +2954,11 @@ class ElecIO(BaseIO):
     @state.setter
     def state(self, state: ElectricityState) -> None:
         self._state = state
+        self._state_received = True
+
+    @property
+    def state_received(self) -> bool:
+        return self._state_received
 
     async def update_state(self) -> None:
         await self._send_command("Get Status")

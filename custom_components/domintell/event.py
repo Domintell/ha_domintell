@@ -31,6 +31,7 @@ from .const import (
     GESTURE_EVENTS_TYPES,
     MOTION_EVENTS_TYPES,
     SIMPLE_PRESS_EVENTS_TYPES,
+    DOORBELL_EVENTS_TYPES,
     IR_CODE_EVENTS_TYPES,
 )
 
@@ -106,9 +107,10 @@ class DomintellButton(DomintellEntity, EventEntity):
             case 53:  # TypeInputTriggerIo
                 if self._resource.module_type == "DST":  # Doorstation
                     self._attr_device_class = EventDeviceClass.DOORBELL
+                    self._attr_event_types = DOORBELL_EVENTS_TYPES
                 else:
                     self._attr_device_class = EventDeviceClass.BUTTON
-                self._attr_event_types = SIMPLE_PRESS_EVENTS_TYPES
+                    self._attr_event_types = SIMPLE_PRESS_EVENTS_TYPES
             case _:
                 self._attr_device_class = EventDeviceClass.BUTTON
                 self._attr_event_types = BUTTON_EVENTS_TYPES
@@ -137,7 +139,10 @@ class DomintellButton(DomintellEntity, EventEntity):
                 case PushState.RELEASED:
                     value = "released"
                 case PushState.START_SHORT_PUSH:
-                    value = "start_short_push"
+                    if self.device_class == EventDeviceClass.DOORBELL:
+                        value = "ring"
+                    else:
+                        value = "start_short_push"
                 case PushState.END_SHORT_PUSH:
                     value = "end_short_push"
                 case PushState.START_LONG_PUSH:

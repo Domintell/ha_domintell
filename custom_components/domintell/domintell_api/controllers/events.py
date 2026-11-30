@@ -143,7 +143,8 @@ class EventsController:
         subscription = (callback, event_filter, resource_filter)
 
         def unsubscribe():
-            self._subscribers.remove(subscription)
+            if subscription in self._subscribers:
+                self._subscribers.remove(subscription)
 
         self._subscribers.append(subscription)
         return unsubscribe

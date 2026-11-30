@@ -89,7 +89,8 @@ class BaseController:
             for id_key in id_filter:
                 if id_key not in self._subscribers:
                     continue
-                self._subscribers[id_key].remove(subscription)
+                if subscription in self._subscribers[id_key]:
+                    self._subscribers[id_key].remove(subscription)
 
         return unsubscribe
 
@@ -154,7 +155,7 @@ class BaseController:
                 )
                 return
         else:
-            pass
+            return
 
         if current_item is not None:
             subscribers = (

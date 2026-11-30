@@ -167,19 +167,30 @@ class ModulesController(BaseController):
                 self._add_io_to_module(instance_of_module_io, element)
 
         # --- Ensure a gateway module exists for deferred IOs ---
+        # If there is a DNET, it is always the gateway (also with several masters).
+        # Order: DNET of the appinfo, DNET known by gateway_info (not in the
+        # appinfo with older gateway OS), first master of the appinfo,
+        # module created from gateway_info.
+        gateway_candidates = [
+            m for m in instances if m.module_type in GATEWAY_MODULE_TYPE_LIST
+        ]
         gateway_module = next(
-            (
-                m
-                for m in instances
-                if m.module_type in GATEWAY_MODULE_TYPE_LIST
-            ),
+            (m for m in gateway_candidates if m.module_type in DNET_MODULE_TYPE_LIST),
             None,
         )
+
+        gw_info = self._gateway.gateway_info
+        gw_info_is_dnet = (
+            gw_info is not None
+            and get_module_type_by_model(gw_info.get("model", ""))
+            in DNET_MODULE_TYPE_LIST
+        )
+        if gateway_module is None and not gw_info_is_dnet:
+            gateway_module = next(iter(gateway_candidates), None)
 
         # If no gateway module was found in appinfo IOs, create one from
         # gateway_info (config entry identity, or WebSocket discovery fallback).
         if gateway_module is None:
-            gw_info = self._gateway.gateway_info
             if gw_info is not None:
                 gw_model = gw_info.get("model", "")
                 gw_type = get_module_type_by_model(gw_model)
@@ -288,9 +299,11 @@ class ModulesController(BaseController):
             modules_empty = self.get_modules_without_ios()
 
             # Remove gateway module from the list if present
-            for i, module in enumerate(modules_empty):
-                if module.id == self._gateway.gateway_id:
-                    del modules_empty[i]
+            modules_empty = [
+                module
+                for module in modules_empty
+                if module.id != self._gateway.gateway_id
+            ]
 
             for module in modules_empty:
                 await self._handle_event(EventType.RESOURCE_DELETED, {"id": module.id})

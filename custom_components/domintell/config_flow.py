@@ -11,12 +11,12 @@ _LOGGER = logging.getLogger(__name__)
 
 from homeassistant.components import onboarding, zeroconf
 from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.const import (
     CONF_IP_ADDRESS,
     CONF_HOST,
@@ -39,6 +39,7 @@ from .const import (
 )
 from .domintell_api import (
     DomintellGateway,
+    CannotConnect,
     MaxConnectedClient,
     InvalidCredentials,
     UserDatabaseEmpty,
@@ -113,11 +114,17 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
                     self.name = device_unique_id.upper()
                 else:
                     return await self.async_step_select_module(user_input)
-            except InvalidCredentials as ex:
+            except InvalidCredentials:
                 errors["base"] = "invalid_credentials"
-            except Exception as ex:
-                _LOGGER.error(ex)
-                raise AbortFlow(str(ex)) from ex
+            except MaxConnectedClient:
+                errors["base"] = "max_connection"
+            except ConnectionRefusedError:
+                errors["base"] = "connection_refused"
+            except TimeoutError:
+                errors["base"] = "network_error"
+            except CannotConnect as ex:
+                _LOGGER.error("Unable to connect to %s: %s", host, ex.__cause__ or ex)
+                errors["base"] = "cannot_connect"
 
             if errors == {}:
                 await self.async_set_unique_id(
@@ -148,26 +155,27 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
             self._init_data = user_input
 
         if user_input and (CONF_MODULE_TYPE in user_input):
-            user_input.update(self._init_data)
-
             device_unique_id = (
                 f"{user_input[CONF_MODULE_TYPE].lower()}-{user_input[CONF_MODULE_SN]}"
             )
             self.name = device_unique_id.upper()
 
             await self.async_set_unique_id(device_unique_id, raise_on_progress=False)
-            self._abort_if_unique_id_configured(updates=user_input)
 
-            if hasattr(self, "reconfigure_entry"):
+            # Entry data: host, username and password only (not the module fields)
+            if self.source == SOURCE_RECONFIGURE:
+                # Reconfiguration of the same module: handled before "already configured"
+                self._abort_if_unique_id_mismatch(reason="wrong_device")
                 return self.async_update_reload_and_abort(
-                    self.reconfigure_entry,
-                    data_updates=user_input,
+                    self._get_reconfigure_entry(),
+                    data_updates=self._init_data,
                 )
-            else:
-                return self.async_create_entry(
-                    title=f"Domintell {self.name}",
-                    data=user_input,
-                )
+
+            self._abort_if_unique_id_configured(updates=self._init_data)
+            return self.async_create_entry(
+                title=f"Domintell {self.name}",
+                data=self._init_data,
+            )
 
         return self.async_show_form(
             step_id="select_module",
@@ -239,19 +247,28 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None or not onboarding.async_is_onboarded(self.hass):
-            username = user_input[CONF_USERNAME] or ""
-            password = user_input[CONF_PASSWORD] or ""
+            # During onboarding the form is not shown: try without credentials
+            user_input = user_input or {}
+            username = user_input.get(CONF_USERNAME) or ""
+            password = user_input.get(CONF_PASSWORD) or ""
+            host = self.ip
 
             try:
                 await self._async_try_connect(self.ip, username, password)
-            except InvalidAppinfo as ex:
+            except InvalidAppinfo:
                 # ignore this type of error
                 pass
-            except InvalidCredentials as ex:
+            except InvalidCredentials:
                 errors["base"] = "invalid_credentials"
-            except Exception as ex:
-                _LOGGER.error(ex)
-                raise AbortFlow(str(ex)) from ex
+            except MaxConnectedClient:
+                errors["base"] = "max_connection"
+            except ConnectionRefusedError:
+                errors["base"] = "connection_refused"
+            except TimeoutError:
+                errors["base"] = "network_error"
+            except CannotConnect as ex:
+                _LOGGER.error("Unable to connect to %s: %s", host, ex.__cause__ or ex)
+                errors["base"] = "cannot_connect"
 
             if errors == {}:
                 return self.async_create_entry(
@@ -296,11 +313,20 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
 
             try:
                 await self._async_try_connect(host, username, password)
-            except InvalidCredentials as ex:
+            except InvalidAppinfo:
+                # Credentials accepted, the bridge is just not in the APPINFO
+                pass
+            except InvalidCredentials:
                 errors["base"] = "invalid_credentials"
-            except Exception as ex:
-                _LOGGER.error(ex)
-                raise AbortFlow(str(ex)) from ex
+            except MaxConnectedClient:
+                errors["base"] = "max_connection"
+            except ConnectionRefusedError:
+                errors["base"] = "connection_refused"
+            except TimeoutError:
+                errors["base"] = "network_error"
+            except CannotConnect as ex:
+                _LOGGER.error("Unable to connect to %s: %s", host, ex.__cause__ or ex)
+                errors["base"] = "cannot_connect"
 
             if errors == {}:
                 return self.async_update_reload_and_abort(
@@ -335,13 +361,17 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
                     device_unique_id = host.replace(".local", "")
                 else:
                     return await self.async_step_select_module(user_input)
-
-            except InvalidCredentials as ex:
+            except InvalidCredentials:
                 errors["base"] = "invalid_credentials"
-                raise AbortFlow("invalid_credentials") from ex
-            except Exception as ex:
-                _LOGGER.error(ex)
-                raise AbortFlow(str(ex)) from ex
+            except MaxConnectedClient:
+                errors["base"] = "max_connection"
+            except ConnectionRefusedError:
+                errors["base"] = "connection_refused"
+            except TimeoutError:
+                errors["base"] = "network_error"
+            except CannotConnect as ex:
+                _LOGGER.error("Unable to connect to %s: %s", host, ex.__cause__ or ex)
+                errors["base"] = "cannot_connect"
 
             if errors == {}:
                 await self.async_set_unique_id(device_unique_id)
@@ -382,29 +412,6 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
 
         try:
             await gateway.initialize(exit_on_error=True)
-
-            # Determine which module we are connected to
-            my_gateway = gateway.get_module_gateway
-
-            if my_gateway is not None:
-                return {
-                    "id": my_gateway.id,
-                    "serial_number": my_gateway.serial_number,
-                    "serial_number_text": my_gateway.serial_number_text,
-                }
-            else:
-                # Case where no Master and no DNET found in the modules list
-                # Try to recover information from discover command in LP (only from LP Version 43.7)
-                server_info = gateway._client.server_info
-                if server_info is not None:
-                    return {
-                        "id": server_info["id"],
-                        "serial_number": server_info["serial_number"],
-                        "serial_number_text": server_info["serial_number_text"],
-                    }
-
-                raise InvalidAppinfo("no_bridges")
-
         except (InvalidCredentials, UserDatabaseEmpty) as ex:
             raise InvalidCredentials("invalid_credentials") from ex
         except ConnectionRefusedError as ex:
@@ -414,9 +421,33 @@ class DomintellConfigFlow(ConfigFlow, domain=DOMAIN):
         except TimeoutError as ex:
             raise TimeoutError("network_error") from ex
         except Exception as ex:
-            raise type(ex)(str(ex)) from ex
+            # Any other error (websockets, OS, gateway): the original error stays
+            # available in __cause__ (it is no longer re-created with type(ex))
+            raise CannotConnect(str(ex) or "cannot_connect") from ex
         finally:
             await gateway.close()
+
+        # Determine which module we are connected to
+        my_gateway = gateway.get_module_gateway
+
+        if my_gateway is not None:
+            return {
+                "id": my_gateway.id,
+                "serial_number": my_gateway.serial_number,
+                "serial_number_text": my_gateway.serial_number_text,
+            }
+
+        # Case where no Master and no DNET found in the modules list
+        # Try to recover information from discover command in LP (only from LP Version 43.7)
+        server_info = gateway._client.server_info
+        if server_info is not None:
+            return {
+                "id": server_info["id"],
+                "serial_number": server_info["serial_number"],
+                "serial_number_text": server_info["serial_number_text"],
+            }
+
+        raise InvalidAppinfo("no_bridges")
 
 
 class DomintellOptionsFlowHandler(OptionsFlow):

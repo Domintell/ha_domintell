@@ -56,6 +56,7 @@ from .domintell_api.controllers.sensors import (
     ElectricityController,
 )
 from .domintell_api.controllers.events import EventType, ResourceTypes
+from .domintell_api.iotypes import ElecIO
 from .bridge import DomintellBridge
 from .entity import DomintellEntity, module_found
 from .const import DOMAIN
@@ -824,6 +825,9 @@ class DomintellSensor(DomintellEntity, SensorEntity):
     @property
     def native_value(self) -> StateType:
         """Return the value reported by the sensor."""
+        if isinstance(self._resource, ElecIO) and not self._resource.state_received:
+            # No status received yet: unknown, not 0 (avoids false meter resets)
+            return None
         return self.entity_description.value_fn(self._resource)
 
     @property

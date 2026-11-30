@@ -88,6 +88,11 @@ async def async_setup_entry(
     )
 
 
+# HA >= 2026.11 reads the native_* temperature properties (old names deprecated,
+# no longer read from 2027.11); older versions only know the old names.
+NATIVE_TEMPERATURE_API = hasattr(ClimateEntity, "native_temperature_unit")
+
+
 class DomintellThermostat(DomintellEntity, ClimateEntity):
     """Representation of a Domintell Thermostat."""
 
@@ -160,7 +165,7 @@ class DomintellThermostat(DomintellEntity, ClimateEntity):
         """The current HVAC action."""
         mode = self._resource.regulation_mode
 
-        if self.current_temperature is None:
+        if self.native_current_temperature is None:
             return None
 
         match mode:
@@ -170,14 +175,14 @@ class DomintellThermostat(DomintellEntity, ClimateEntity):
                 setpoint = self._resource.state.active_heating_setpoint
                 if setpoint is None:
                     return None
-                if self.current_temperature < setpoint:
+                if self.native_current_temperature < setpoint:
                     return HVACAction.HEATING
                 return HVACAction.IDLE
             case RegulationMode.COOLING:
                 setpoint = self._resource.state.active_cooling_setpoint
                 if setpoint is None:
                     return None
-                if self.current_temperature > setpoint:
+                if self.native_current_temperature > setpoint:
                     return HVACAction.COOLING
                 else:
                     return HVACAction.IDLE
@@ -187,13 +192,13 @@ class DomintellThermostat(DomintellEntity, ClimateEntity):
                 return HVACAction.FAN
             case RegulationMode.MIXED | RegulationMode.AUTOHVAC:
                 if (
-                    self.current_temperature is not None
-                    and self.target_temperature_low is not None
-                    and self.target_temperature_high is not None
+                    self.native_current_temperature is not None
+                    and self.native_target_temperature_low is not None
+                    and self.native_target_temperature_high is not None
                 ):
-                    if self.current_temperature > self.target_temperature_high:
+                    if self.native_current_temperature > self.native_target_temperature_high:
                         return HVACAction.COOLING
-                    elif self.current_temperature < self.target_temperature_low:
+                    elif self.native_current_temperature < self.native_target_temperature_low:
                         return HVACAction.HEATING
                     else:
                         return HVACAction.IDLE
@@ -208,12 +213,12 @@ class DomintellThermostat(DomintellEntity, ClimateEntity):
         return preset
 
     @property
-    def temperature_unit(self) -> str:
+    def native_temperature_unit(self) -> str:
         """Return the temperature_unit."""
         return UnitOfTemperature.CELSIUS
 
     @property
-    def current_temperature(self) -> float:
+    def native_current_temperature(self) -> float:
         """Return the state of the sensor."""
         return self._resource.temperature
 
@@ -225,7 +230,7 @@ class DomintellThermostat(DomintellEntity, ClimateEntity):
         return self._resource.config.setpoint_step
 
     @property
-    def target_temperature(self) -> float:
+    def native_target_temperature(self) -> float:
         """Return the temperature currently set to be reached."""
         mode = self._resource.regulation_mode
 
@@ -238,14 +243,22 @@ class DomintellThermostat(DomintellEntity, ClimateEntity):
                 return self._resource.state.active_heating_setpoint
 
     @property
-    def target_temperature_high(self) -> float:
+    def native_target_temperature_high(self) -> float:
         """Return the upper bound target temperature."""
         return self._resource.state.active_cooling_setpoint
 
     @property
-    def target_temperature_low(self) -> float:
+    def native_target_temperature_low(self) -> float:
         """Return the lower bound target temperature."""
         return self._resource.state.active_heating_setpoint
+
+    if not NATIVE_TEMPERATURE_API:
+        # HA 2025.8 to 2026.10 only know the old names: same values
+        temperature_unit = native_temperature_unit
+        current_temperature = native_current_temperature
+        target_temperature = native_target_temperature
+        target_temperature_high = native_target_temperature_high
+        target_temperature_low = native_target_temperature_low
 
     @property
     def max_temp(self) -> float:

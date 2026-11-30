@@ -173,8 +173,6 @@ class DomintellClient:
 
             raise ConnectionError(str(ex)) from ex
 
-        except Exception as ex:
-            raise type(ex)(ex) from ex
         finally:
             if self._websocket is not None:
                 await self._websocket.close()
@@ -316,9 +314,9 @@ class DomintellClient:
             # Create a task for listening to messages
             self._listen_task = asyncio.create_task(self._listen_for_messages())
 
-        except (InvalidCredentials, UserDatabaseEmpty) as ex:
+        except (InvalidCredentials, UserDatabaseEmpty):
             await self._close()
-            raise type(ex)(str(ex))
+            raise
 
         except websockets.exceptions.ConnectionClosedError as ex:
             # From LP version 42.9.0
@@ -357,8 +355,8 @@ class DomintellClient:
                 ):
                     raise TimeoutError(ex) from ex
                 else:
-                    text = str(ex) or "unknown_error"
-                    raise type(ex)(text) from ex
+                    # Keep the original error (its type is used by the config flow)
+                    raise
             else:
                 # The retry is handled by _connect_loop
                 raise
@@ -435,7 +433,7 @@ class DomintellClient:
 
     async def send_command(self, cmd: LpCommand) -> None:
         if self.is_session_opened:
-            self._logger.debug("Send command: {cmd}")
+            self._logger.debug("Send command: %s", cmd.get_message())
             try:
                 await self.send_message(cmd.get_message() + "\r\n")
             except Exception as ex:

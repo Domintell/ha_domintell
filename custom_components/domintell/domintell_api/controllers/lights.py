@@ -60,28 +60,28 @@ class LightsController(BaseController):
                         f"Status for Light IO has an incorrect format: data={data}"
                     )
             elif isinstance(my_io.state, ColorRGB):
-                if (len(data[0]) >= 3) and (isinstance(data[0], list)):
+                if isinstance(data[0], list) and (len(data[0]) >= 3):
                     my_io.state = ColorRGB(data[0])
                 else:
                     self._logger.warning(
                         f"Status for Light IO has an incorrect format: data={data}"
                     )
             elif isinstance(my_io.state, ColorRGBI):
-                if (len(data[0]) >= 4) and (isinstance(data[0], list)):
+                if isinstance(data[0], list) and (len(data[0]) >= 4):
                     my_io.state = ColorRGBI(data[0])
                 else:
                     self._logger.warning(
                         f"Status for Light IO has an incorrect format: data={data}"
                     )
             elif isinstance(my_io.state, ColorRGBW):
-                if (len(data[0]) >= 4) and (isinstance(data[0], list)):
+                if isinstance(data[0], list) and (len(data[0]) >= 4):
                     my_io.state = ColorRGBW(data[0])
                 else:
                     self._logger.warning(
                         f"Status for Light IO has an incorrect format: data={data}"
                     )
             elif isinstance(my_io.state, ColorRGBWI):
-                if (len(data[0]) >= 5) and (isinstance(data[0], list)):
+                if isinstance(data[0], list) and (len(data[0]) >= 5):
                     my_io.state = ColorRGBWI(data[0])
                 else:
                     self._logger.warning(

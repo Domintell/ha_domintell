@@ -9,6 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.components.number import (
     NumberEntity,
+    NumberMode,
 )
 from homeassistant.const import EntityCategory
 
@@ -84,7 +85,7 @@ class DomintellVariable(DomintellEntity, NumberEntity):
         else:
             self._attr_entity_category = EntityCategory.CONFIG
 
-        self._attr_entity_mode = "auto"
+        self._attr_mode = NumberMode.AUTO
         self._attr_native_step = 1
         range_start, range_end = self._resource.state_range
         self._attr_native_min_value = range_start

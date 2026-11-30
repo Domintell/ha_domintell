@@ -112,7 +112,7 @@ class DomintellSwitch(DomintellEntity, SwitchEntity):
                     self._attr_entity_category = EntityCategory.CONFIG
 
             if self._resource.module_type == "SYS" and self._resource.io_offset == 0:
-                self._attr_key = "presence_simulation"
+                # Translated name (entity.switch.presence_simulation)
                 self._attr_translation_key = "presence_simulation"
 
         # Case of Switches group
@@ -126,6 +126,9 @@ class DomintellSwitch(DomintellEntity, SwitchEntity):
     @property
     def name(self) -> str:
         """Return the display name of this switch."""
+        if self.translation_key is not None:
+            # Let Home Assistant use the translated name
+            return super().name
         return self._name
 
     @property
