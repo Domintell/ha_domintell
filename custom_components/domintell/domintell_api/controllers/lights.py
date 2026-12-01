@@ -37,7 +37,12 @@ class LightsController(BaseController):
             data = event_data["data"]
             io_type = event_data["io_type"]
 
-            if isinstance(my_io.state, bool):
+            if my_io.module_type == "DMX":
+                # DDMX01: legacy status only, one value per channel
+                if not event_data["legacy"]:
+                    return
+                my_io.update_legacy_channels(data)
+            elif isinstance(my_io.state, bool):
                 if (len(data) >= 1) and (isinstance(data[0], int)):
                     my_io.state = bool(data[0])
                 elif (

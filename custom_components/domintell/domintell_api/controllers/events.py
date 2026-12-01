@@ -212,8 +212,10 @@ class EventsController:
 
             # Split data in atomic event
             # (TypeIrIo 9: one IO with 2 values [key, push_state], never split)
+            # (DDMX01 "DMX": one slave with one value per channel, never split)
             if (
                 status.io_type not in [8, 9, 12, 16, 17, 24, 29, 41, 51]
+                and status.module_type != "DMX"
                 and len(status.data) > 1
             ):
                 # Case of module_type PRL number of io is configurable

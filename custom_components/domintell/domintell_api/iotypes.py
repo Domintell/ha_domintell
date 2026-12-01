@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import copy
 from typing import Any
 import inspect
 import types
@@ -1745,6 +1746,93 @@ class LbIO(BaseIO):
         await self._gateway._client.send_command(command_message)
 
 
+LEGACY_DMX_TYPES: dict = {
+    ("B", "G", "R"): DmxType.RGB,
+    ("B", "G", "I", "R"): DmxType.RGBI,
+    ("B", "G", "R", "W"): DmxType.RGBW,
+    ("B", "G", "I", "R", "W"): DmxType.RGBWI,
+}
+
+
+def legacy_dmx_roles(extra_info: list) -> list[str]:
+    """Role of each DDMX01 channel: ["R 0x00-0xFF", ...] -> ["R", ...]."""
+    return [channel.split(" ")[0].upper() for channel in extra_info]
+
+
+def legacy_dmx_maxima(extra_info: list) -> list[int]:
+    """Maximum value of each DDMX01 channel: "I 0x00-0x64" -> 100."""
+    return [int(channel.split("-")[-1], 16) for channel in extra_info]
+
+
+def legacy_dmx_type(extra_info: list) -> DmxType:
+    """DDMX01 slave type from the roles of its channels (any order)."""
+    roles = tuple(sorted(legacy_dmx_roles(extra_info)))
+    if roles in LEGACY_DMX_TYPES:
+        return LEGACY_DMX_TYPES[roles]
+    if len(roles) == 1:
+        return DmxType.SINGLE
+    if len(roles) > 1:
+        return DmxType.MULTIPLE
+    return DmxType.UNKNOWN
+
+
+def legacy_dmx_scale(extra_info: list) -> int:
+    """Brightness scale of a DDMX01 slave.
+
+    With an intensity channel (RGBI, RGBWI): the range of the I channel.
+    Otherwise: the highest range of the channels.
+    """
+    roles = legacy_dmx_roles(extra_info)
+    maxima = legacy_dmx_maxima(extra_info)
+    if legacy_dmx_type(extra_info) in (DmxType.RGBI, DmxType.RGBWI):
+        return maxima[roles.index("I")]
+    return max(maxima, default=255)
+
+
+def legacy_dmx_intensity(slave, value: int) -> dict:
+    """%X command of each DDMX01 channel for a brightness (in the slave scale)."""
+    roles = legacy_dmx_roles(slave.extra_info)
+    maxima = legacy_dmx_maxima(slave.extra_info)
+    scale = slave._brightness_scale[1]
+    state = slave.state
+    x = cmd_type_legacy["Set Color"]
+
+    if type(state) == int:
+        # SINGLE or MULTIPLE: all the channels at the same level
+        return {c: x + str(round(value * maxima[c] / scale)) for c in range(len(roles))}
+
+    colors = [c for c, role in enumerate(roles) if role != "I"]
+    current = {c: getattr(state, roles[c].lower()) for c in colors}
+    top = max(current.values())
+
+    if "I" in roles:
+        # Intensity channel; white if no color is set
+        commands = {roles.index("I"): x + str(value)}
+        if top == 0:
+            commands.update({c: x + str(maxima[c]) for c in colors})
+        return commands
+
+    # No intensity channel: scale the color, white if no color is set
+    if top == 0:
+        return {c: x + str(value) for c in colors}
+    return {c: x + str(round(current[c] * value / top)) for c in colors}
+
+
+def legacy_dmx_color(slave, value: dict) -> dict:
+    """%X command of each DDMX01 color channel; the I channel at maximum if 0."""
+    roles = legacy_dmx_roles(slave.extra_info)
+    maxima = legacy_dmx_maxima(slave.extra_info)
+    x = cmd_type_legacy["Set Color"]
+    commands = {
+        c: x + str(value[role.lower()])
+        for c, role in enumerate(roles)
+        if role.lower() in value
+    }
+    if "I" in roles and slave.state.i == 0:
+        commands[roles.index("I")] = x + str(maxima[roles.index("I")])
+    return commands
+
+
 class DmxIO(BaseIO):
     """domintell DmxIO reprensentation."""
 
@@ -1767,21 +1855,13 @@ class DmxIO(BaseIO):
 
         # Process configuration
         if self.module_type == "DMX":
-            # Legacy module
+            # Legacy module (DDMX01): one line per channel, in any order
             # ["R 0x00-0xFF", "G 0x00-0xFF", "B 0x00-0xFF", "I 0x00-0x64"]
-            # ["R 0x00-0xFF", "G 0x00-0xFF", "B 0x00-0xFF"]
             # ["G 0x00-0xFF", "R 0x00-0xFF", "B 0x00-0xFF"] # channels not in order!
             # ["I 0x00-0xFF", "I 0x00-0xFF"]
-            # ...
             # Note: The maximum number of channels is 8
             self._nbr_of_channels = len(self.extra_info)
-
-            # TODO si on a juste RGB (ou dans le désordre) -> RGB
-            # mais il faut connaitre le canal de chaque couleur pour le pilotage
-            # on peut avoir jusqu'a 8 canaux
-            channels_types_list = [
-                channel[0] for channel in self.extra_info
-            ]  # ie: ["R","G","B","I"]
+            self._dmx_type = legacy_dmx_type(self.extra_info)
 
         else:
             # New gen module
@@ -1817,6 +1897,9 @@ class DmxIO(BaseIO):
         else:
             self._state: int = 0
 
+        if self.module_type == "DMX":
+            self._brightness_scale = (0, legacy_dmx_scale(self.extra_info))
+
     @property
     def color_mode(self) -> LightColorMode:
         return self._color_mode
@@ -1849,6 +1932,10 @@ class DmxIO(BaseIO):
     def brightness(self) -> int:
         if type(self._state) == int:
             return self._state
+        elif self.module_type == "DMX" and hasattr(self._state, "i"):
+            return self._state.i
+        elif self.module_type == "DMX":
+            return max(self._state.as_list())
         else:
             return self._state.get_max_value()
 
@@ -1859,22 +1946,98 @@ class DmxIO(BaseIO):
         else:
             return state.is_on()
 
+    def update_legacy_channels(self, values: list) -> None:
+        """DDMX01 status: one value per channel, in the order of the channels.
+
+        An extra byte CC means the color cycle is running: the color values
+        are not relevant then, only the intensity channel is kept.
+        """
+        color_cycle = len(values) > self._nbr_of_channels
+        roles = legacy_dmx_roles(self.extra_info)
+        channels = dict(zip(range(self._nbr_of_channels), values))
+
+        if type(self._state) == int:
+            scale = self._brightness_scale[1]
+            maxima = legacy_dmx_maxima(self.extra_info)
+            self._state = max(
+                round(channels[c] * scale / maxima[c]) for c in channels
+            )
+            return
+
+        new_state = copy.deepcopy(self._state)
+        for channel, value in channels.items():
+            role = roles[channel].lower()
+            if color_cycle and role != "i":
+                continue
+            setattr(new_state, role, value)
+        self._state = new_state
+
+    def _legacy_dmx(self) -> tuple | None:
+        """Legacy address and DDMX01 slave used to send commands, or None.
+
+        A DDMX01 slave: ("DMX000091-1", slave). A group of DDMX01 slaves
+        (MEM [DMX], REF=DMX...): ("MEM00000B", reference slave).
+        """
+        if self.module_type == "DMX":
+            return (self.id[:9] + "-" + str(self.io_offset), self)
+        if self.module_type == "MEM" and self._ref_io is not None:
+            ref = self._gateway.modules.get_io(self._ref_io)
+            if ref is not None and ref.module_type == "DMX":
+                return (self.module_type + format(self.io_offset, "06X"), ref)
+        return None
+
+    async def _send_legacy_channels(self, base: str, commands: dict) -> None:
+        for channel, command in commands.items():
+            message = base + "-" + str(channel + 1) + command
+            await self._gateway._client.send_message(message)
+
     async def update_state(self) -> None:
         await self._send_command("Get Status")
 
     async def turn_on(self) -> None:
+        legacy = self._legacy_dmx()
+        if legacy is not None:
+            base, slave = legacy
+            await self._send_legacy_channels(
+                base,
+                {c: cmd_type_legacy["On"] for c in range(slave._nbr_of_channels)},
+            )
+            return
         await self._send_command("On")
 
     async def turn_off(self) -> None:
+        legacy = self._legacy_dmx()
+        if legacy is not None:
+            base, slave = legacy
+            await self._send_legacy_channels(
+                base,
+                {c: cmd_type_legacy["Off"] for c in range(slave._nbr_of_channels)},
+            )
+            return
         await self._send_command("Off")
 
     async def toggle(self) -> None:
+        legacy = self._legacy_dmx()
+        if legacy is not None:
+            if legacy[1].is_on():
+                await self.turn_off()
+            else:
+                await self.turn_on()
+            return
         await self._send_command("Toggle")
 
     async def set_value(self, value: int) -> None:
         await self.set_intensity(value)
 
     async def set_intensity(self, value: int) -> None:
+        legacy = self._legacy_dmx()
+        if legacy is not None:
+            base, slave = legacy
+            await self._send_legacy_channels(
+                base, legacy_dmx_intensity(slave, value)
+            )
+            return
+
         if self._dmx_type == DmxType.RGBW or self._dmx_type == DmxType.RGBWI:
             intensity = ["0x10", 0, 0, 0, 0, value]
         elif self._dmx_type == DmxType.RGB or self._dmx_type == DmxType.RGBI:
@@ -1888,6 +2051,12 @@ class DmxIO(BaseIO):
         await self._gateway._client.send_command(command_message)
 
     async def set_color(self, value: dict) -> None:
+        legacy = self._legacy_dmx()
+        if legacy is not None:
+            base, slave = legacy
+            await self._send_legacy_channels(base, legacy_dmx_color(slave, value))
+            return
+
         if self._dmx_type == DmxType.RGBW or self._dmx_type == DmxType.RGBWI:
             color = ["0x0F", value["r"], value["g"], value["b"], value["w"]]
         elif self._dmx_type == DmxType.RGB or self._dmx_type == DmxType.RGBI:

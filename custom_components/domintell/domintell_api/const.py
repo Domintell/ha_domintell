@@ -45,7 +45,7 @@ SUPPORTED_MODULE_TYPE_LIST = (
     "MON",  # DMONOELEC01
     "TRI",  # DTRIELEC01
     "LT2",  # DTSC02
-    # "DMX",  # DDMX01 #TODO For now
+    "DMX",  # DDMX01
     "LT4",  # DTSC04
     "BR4",  # DPBR04
     "DAL",  # DINTDALI01
