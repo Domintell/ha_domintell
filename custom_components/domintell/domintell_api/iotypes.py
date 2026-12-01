@@ -1764,6 +1764,27 @@ def legacy_dmx_maxima(extra_info: list) -> list[int]:
     return [int(channel.split("-")[-1], 16) for channel in extra_info]
 
 
+NEWGEN_DMX_ROLES: dict = {
+    DmxType.RGB: ["R", "G", "B"],
+    DmxType.RGBI: ["R", "G", "B", "I"],
+    DmxType.RGBW: ["R", "G", "B", "W"],
+    DmxType.RGBWI: ["R", "G", "B", "W", "I"],
+}
+
+
+def legacy_dmx_layout(slave) -> tuple[list[str], list[int]]:
+    """Roles and maximum values of the channels of a DMX slave.
+
+    DDMX01: from the channel lines of the APPINFO.
+    DDMX02: fixed order of its dmx_type, 0 to 255 (commanded in legacy
+    like a DDMX01 when it is the reference of a group).
+    """
+    if slave.module_type == "DMX":
+        return legacy_dmx_roles(slave.extra_info), legacy_dmx_maxima(slave.extra_info)
+    roles = NEWGEN_DMX_ROLES.get(slave._dmx_type, ["I"] * slave._nbr_of_channels)
+    return roles, [255] * len(roles)
+
+
 def legacy_dmx_type(extra_info: list) -> DmxType:
     """DDMX01 slave type from the roles of its channels (any order)."""
     roles = tuple(sorted(legacy_dmx_roles(extra_info)))
@@ -1791,8 +1812,7 @@ def legacy_dmx_scale(extra_info: list) -> int:
 
 def legacy_dmx_intensity(slave, value: int) -> dict:
     """%X command of each DDMX01 channel for a brightness (in the slave scale)."""
-    roles = legacy_dmx_roles(slave.extra_info)
-    maxima = legacy_dmx_maxima(slave.extra_info)
+    roles, maxima = legacy_dmx_layout(slave)
     scale = slave._brightness_scale[1]
     state = slave.state
     x = cmd_type_legacy["Set Color"]
@@ -1820,8 +1840,7 @@ def legacy_dmx_intensity(slave, value: int) -> dict:
 
 def legacy_dmx_color(slave, value: dict) -> dict:
     """%X command of each DDMX01 color channel; the I channel at maximum if 0."""
-    roles = legacy_dmx_roles(slave.extra_info)
-    maxima = legacy_dmx_maxima(slave.extra_info)
+    roles, maxima = legacy_dmx_layout(slave)
     x = cmd_type_legacy["Set Color"]
     commands = {
         c: x + str(value[role.lower()])
@@ -1973,16 +1992,17 @@ class DmxIO(BaseIO):
         self._state = new_state
 
     def _legacy_dmx(self) -> tuple | None:
-        """Legacy address and DDMX01 slave used to send commands, or None.
+        """Legacy address and DMX slave used to send commands, or None.
 
-        A DDMX01 slave: ("DMX000091-1", slave). A group of DDMX01 slaves
-        (MEM [DMX], REF=DMX...): ("MEM00000B", reference slave).
+        A DDMX01 slave: ("DMX000091-1", slave). A group (MEM [DMX]) of DDMX01
+        or DDMX02 slaves: ("MEM00000B", reference slave). A group only accepts
+        legacy commands, channel by channel.
         """
         if self.module_type == "DMX":
             return (self.id[:9] + "-" + str(self.io_offset), self)
         if self.module_type == "MEM" and self._ref_io is not None:
             ref = self._gateway.modules.get_io(self._ref_io)
-            if ref is not None and ref.module_type == "DMX":
+            if ref is not None:
                 return (self.module_type + format(self.io_offset, "06X"), ref)
         return None
 
@@ -1998,9 +2018,9 @@ class DmxIO(BaseIO):
         legacy = self._legacy_dmx()
         if legacy is not None:
             base, slave = legacy
+            roles = legacy_dmx_layout(slave)[0]
             await self._send_legacy_channels(
-                base,
-                {c: cmd_type_legacy["On"] for c in range(slave._nbr_of_channels)},
+                base, {c: cmd_type_legacy["On"] for c in range(len(roles))}
             )
             return
         await self._send_command("On")
@@ -2009,9 +2029,9 @@ class DmxIO(BaseIO):
         legacy = self._legacy_dmx()
         if legacy is not None:
             base, slave = legacy
+            roles = legacy_dmx_layout(slave)[0]
             await self._send_legacy_channels(
-                base,
-                {c: cmd_type_legacy["Off"] for c in range(slave._nbr_of_channels)},
+                base, {c: cmd_type_legacy["Off"] for c in range(len(roles))}
             )
             return
         await self._send_command("Off")
@@ -2468,6 +2488,12 @@ class DfanComboIO(BaseIO):
         """Return True if this IO supports turn off commands."""
         return self.has_off_speed
 
+    def _legacy_base(self) -> str:
+        """Legacy address: "FAN000001" or, for a group, "MEM00000E"."""
+        if self.module_type == "MEM":
+            return self.module_type + format(self.io_offset, "06X")
+        return self.id[:9]
+
     async def update_state(self) -> None:
         await self._send_command("Get Status")
 
@@ -2478,11 +2504,11 @@ class DfanComboIO(BaseIO):
         if value == 0:
             await self.turn_off()
         else:
-            message = self.id[:9] + "-" + str(value) + "%I"
+            message = self._legacy_base() + "-" + str(value) + "%I"
             await self._gateway._client.send_message(message)
 
     async def set_mode(self, mode: str) -> None:
-        base_message = self.id[:9] + "-6"
+        base_message = self._legacy_base() + "-6"
 
         if mode == "AUTO":
             message = base_message + "%O"
@@ -2492,7 +2518,7 @@ class DfanComboIO(BaseIO):
         await self._gateway._client.send_message(message)
 
     async def set_heating(self, mode: str) -> None:
-        base_message = self.id[:9]
+        base_message = self._legacy_base()
 
         if mode == "HEATING":
             # Set Heating (if speed different of 0) Advise : change T° sensor setpoint!

@@ -110,6 +110,10 @@ class DomintellLight(DomintellEntity, LightEntity):
                 if self._status_ref_io is not None:
                     self._color_mode = self._status_ref_io.color_mode
                     self._state = self._status_ref_io.state
+                    # Group [RGBW]: legacy on / off / toggle only, no color
+                    # or brightness command exists for a group of RW1
+                    if self._resource.io_type == 46:
+                        self._color_mode = set()
                     if hasattr(self._resource, "brightness_scale"):
                         self._brightness_scale = self._status_ref_io.brightness_scale
                         self._brightness = self._status_ref_io.brightness
