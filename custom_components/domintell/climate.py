@@ -129,25 +129,35 @@ class DomintellThermostat(DomintellEntity, ClimateEntity):
         for mode in configuration.temperature_modes:
             self._attr_preset_modes.append(TEMPERATURE_MODE_TO_HASS.get(mode).value)
 
-        self._attr_supported_features = ClimateEntityFeature.TURN_OFF
+        # Last regulation mode other than OFF, used by "turn on"
+        self._last_on_mode: HVACMode | None = None
+
+    @property
+    def supported_features(self) -> ClimateEntityFeature:
+        """Return the features allowed by the configuration and the current mode."""
+        features = ClimateEntityFeature(0)
 
         if self._attr_preset_modes:
-            self._attr_supported_features |= ClimateEntityFeature.PRESET_MODE
+            features |= ClimateEntityFeature.PRESET_MODE
 
-        if (
-            (
-                (HVACMode.HEAT in self._attr_hvac_modes)
-                and (HVACMode.COOL in self._attr_hvac_modes)
-            )
-            or HVACMode.HEAT_COOL in self._attr_hvac_modes
-            or HVACMode.DRY in self._attr_hvac_modes
-            or HVACMode.FAN_ONLY in self._attr_hvac_modes
-        ):
-            self._attr_supported_features |= (
-                ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
-            )
-        else:
-            self._attr_supported_features |= ClimateEntityFeature.TARGET_TEMPERATURE
+        # HMR bit 0x01 set: the user is not allowed to turn off the regulation
+        if HVACMode.OFF in self._attr_hvac_modes:
+            features |= ClimateEntityFeature.TURN_OFF
+            if len(self._attr_hvac_modes) > 1:
+                features |= ClimateEntityFeature.TURN_ON
+
+        match self.hvac_mode:
+            case HVACMode.HEAT | HVACMode.COOL:
+                # One setpoint: heating or cooling
+                features |= ClimateEntityFeature.TARGET_TEMPERATURE
+            case HVACMode.OFF:
+                # No regulation: no setpoint to change
+                pass
+            case _:
+                # Mixed and HVAC modes: heating and cooling setpoints
+                features |= ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
+
+        return features
 
     @property
     def name(self) -> str:
@@ -262,21 +272,38 @@ class DomintellThermostat(DomintellEntity, ClimateEntity):
 
     @property
     def max_temp(self) -> float:
-        """Return max temperature for the device."""
-        return max(
-            self._resource.config.heat_limit_high, self._resource.config.cool_limit_high
-        )
+        """Return max temperature for the current mode."""
+        config = self._resource.config
+        match self.hvac_mode:
+            case HVACMode.HEAT:
+                return config.heat_limit_high
+            case HVACMode.COOL:
+                return config.cool_limit_high
+            case _:
+                return max(config.heat_limit_high, config.cool_limit_high)
 
     @property
     def min_temp(self) -> float:
-        """Return min temperature for the device."""
-        return min(
-            self._resource.config.heat_limit_low, self._resource.config.cool_limit_low
-        )
+        """Return min temperature for the current mode."""
+        config = self._resource.config
+        match self.hvac_mode:
+            case HVACMode.HEAT:
+                return config.heat_limit_low
+            case HVACMode.COOL:
+                return config.cool_limit_low
+            case _:
+                return min(config.heat_limit_low, config.cool_limit_low)
 
     async def async_turn_off(self):
         """Turn the entity off."""
         await self.async_set_hvac_mode(HVACMode.OFF)
+
+    async def async_turn_on(self):
+        """Turn the entity on: back to the last mode, else the first allowed mode."""
+        mode = self._last_on_mode
+        if mode is None:
+            mode = next(m for m in self._attr_hvac_modes if m != HVACMode.OFF)
+        await self.async_set_hvac_mode(mode)
 
     async def async_set_temperature(self, **kwargs) -> None:
         """Set new target temperature."""
@@ -287,8 +314,6 @@ class DomintellThermostat(DomintellEntity, ClimateEntity):
                 await self._resource.set_heating_set_point(active_setpoint)
             elif self.hvac_mode == HVACMode.COOL:
                 await self._resource.set_cooling_set_point(active_setpoint)
-            else:
-                pass
 
         if ATTR_TARGET_TEMP_LOW in kwargs:
             await self._resource.set_heating_set_point(kwargs[ATTR_TARGET_TEMP_LOW])
@@ -352,11 +377,19 @@ class DomintellThermostat(DomintellEntity, ClimateEntity):
             return
 
         if event_type == EventType.RESOURCE_UPDATED:
+            self._remember_on_mode()
             self.async_write_ha_state()
+
+    def _remember_on_mode(self) -> None:
+        """Keep the last regulation mode other than OFF, for "turn on"."""
+        mode = self.hvac_mode
+        if mode != HVACMode.OFF and mode in self._attr_hvac_modes:
+            self._last_on_mode = mode
 
     async def async_added_to_hass(self) -> None:
         """Call when entity is added."""
         await super().async_added_to_hass()
+        self._remember_on_mode()
 
         # Add value_changed callbacks.
         self.async_on_remove(
