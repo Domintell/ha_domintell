@@ -3,7 +3,7 @@ from typing import Any
 import inspect
 import types
 from enum import Enum, StrEnum
-from .const import IO_TYPES_INT, IO_TYPES_STRING
+from .const import IO_TYPES_INT, IO_TYPES_STRING, cmd_type_legacy
 from .lightprotocol import LpCommand, construct_endpoint_id
 
 
@@ -2431,26 +2431,43 @@ class FanIO(BaseIO):
     async def update_state(self) -> None:
         await self._send_command("Get Status")
 
+    def _is_dmv(self) -> bool:
+        """DMV01 or group of DMV01 (MEM [DMV]): same legacy commands."""
+        return self.module_type == "DMV" or (
+            self.module_type == "MEM" and self.io_type == 13
+        )
+
+    def _dmv_base(self) -> str:
+        """Legacy address: "DMV000001" or, for a group, "MEM000005"."""
+        if self.module_type == "MEM":
+            return self.module_type + format(self.io_offset, "06X")
+        return self.id[:9]
+
     async def turn_off(self) -> None:
-        await self._send_command("Off")
+        if self.module_type == "MEM" and self._is_dmv():
+            # Same command as the DMV01: "-1%O" stops any speed
+            message = self._dmv_base() + "-1" + cmd_type_legacy["Off"]
+            await self._gateway._client.send_message(message)
+        else:
+            await self._send_command("Off")
 
     async def set_value(self, value: int) -> None:
-        # Case of DMV01
-        if self.module_type == "DMV":
+        # Case of DMV01 and group of DMV01
+        if self._is_dmv():
             if value == 0:
                 await self.turn_off()
             else:
-                message = self.id[:9] + "-" + str(value) + "%I"
+                message = self._dmv_base() + "-" + str(value) + cmd_type_legacy["On"]
                 await self._gateway._client.send_message(message)
         else:
             await self._send_command("Set Value", value)
 
     async def increase_value(self) -> None:
-        if self.module_type != "DMV":
+        if not self._is_dmv():
             await self._send_command("Increase")
 
     async def decrease_value(self) -> None:
-        if self.module_type != "DMV":
+        if not self._is_dmv():
             await self._send_command("Decrease")
 
     async def set_mode(self, mode: str) -> None:
