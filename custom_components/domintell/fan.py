@@ -12,6 +12,7 @@ from homeassistant.components.fan import (
     FanEntityFeature,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util.percentage import (
@@ -24,12 +25,16 @@ from homeassistant.util.scaling import int_states_in_range
 from .domintell_api import DomintellGateway
 from .domintell_api.controllers import FansController
 from .domintell_api.controllers.events import EventType
+from .domintell_api.iotypes import FanIO
 from .bridge import DomintellBridge
 from .entity import DomintellEntity, module_found
 from .const import DOMAIN
 
 PRESET_MODE_AUTO = "AUTO"
 PRESET_MODE_MANUAL = "MANUAL"
+
+# TypeFanIo status: unknown (no status received yet)
+FAN_STATE_UNKNOWN = 255
 
 
 async def async_setup_entry(
@@ -107,6 +112,14 @@ class DomintellFan(DomintellEntity, FanEntity):
                     self._mode = self._status_ref_io.mode
                     self._speed = self._status_ref_io.speed
 
+        # DFAN01 (TypeDfanComboIo) keeps its own behaviour, the fixes below
+        # only apply to TypeFanIo (DMV01, ModBus...)
+        self._is_fan_io = self._resource.io_type != 12
+
+        # Last state other than off, used by "turn on" without argument:
+        # PRESET_MODE_AUTO or a speed
+        self._last_on_state: str | int | None = None
+
         # Configuration of fan
         self._speed_range = (1, self._number_of_speeds)
 
@@ -136,19 +149,28 @@ class DomintellFan(DomintellEntity, FanEntity):
         """Return the current speed percentage for the fan."""
         percentage = 0
 
+        if self._is_fan_io and self._mode == PRESET_MODE_AUTO:
+            # Speed is undefined in auto mode
+            return None
+
         if self.is_on:
             percentage = ranged_value_to_percentage(self._speed_range, self._speed)
 
         return percentage
 
     @property
-    def preset_mode(self) -> int:
+    def preset_mode(self) -> str | None:
         """Return the current preset mode of the fan."""
+        if not self._has_auto_speed:
+            return None
         return self._mode
 
     @property
     def is_on(self) -> bool | None:
         """Return true if fan is on."""
+        io = self._status_ref_io if self._status_ref_io is not None else self._resource
+        if isinstance(io, FanIO) and io.state == FAN_STATE_UNKNOWN:
+            return None
         if self._status_ref_io is not None:
             return self._status_ref_io.is_on()
         return self._resource.is_on()
@@ -172,13 +194,29 @@ class DomintellFan(DomintellEntity, FanEntity):
             await self.async_set_preset_mode(preset_mode)
         elif percentage is not None:
             await self.async_set_percentage(percentage)
-        else:
+        elif not self._is_fan_io:
             await self.async_set_percentage(100)
+        elif self._last_on_state == PRESET_MODE_AUTO:
+            await self.async_set_preset_mode(PRESET_MODE_AUTO)
+        elif self._last_on_state is not None:
+            await self._resource.set_value(self._last_on_state)
+        elif self._has_auto_speed:
+            await self.async_set_preset_mode(PRESET_MODE_AUTO)
+        else:
+            await self._resource.set_value(1)
 
     async def async_set_percentage(self, percentage: int) -> None:
         """Set the speed percentage of the fan."""
 
         if percentage == 0:
+            if self._is_fan_io and not self._has_off_speed:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="fan_cannot_turn_off",
+                    translation_placeholders={
+                        "max_speed": str(self._number_of_speeds)
+                    },
+                )
             await self.async_turn_off()
             return
 
@@ -218,11 +256,22 @@ class DomintellFan(DomintellEntity, FanEntity):
                 if self._status_ref_io is not None
                 else self._resource.speed
             )
+            self._remember_on_state()
             self.async_write_ha_state()
+
+    def _remember_on_state(self) -> None:
+        """Keep the last state other than off, for "turn on" without argument."""
+        if not self._is_fan_io or not self.is_on:
+            return
+        if self._mode == PRESET_MODE_AUTO:
+            self._last_on_state = PRESET_MODE_AUTO
+        elif self._speed > 0:
+            self._last_on_state = self._speed
 
     async def async_added_to_hass(self) -> None:
         """Call when entity is added."""
         await super().async_added_to_hass()
+        self._remember_on_state()
 
         # Add value_changed callbacks.
         self.async_on_remove(

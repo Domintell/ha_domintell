@@ -340,5 +340,10 @@
       "key_31": "Key 31",
       "key_32": "Key 32"
     }
+  },
+  "exceptions": {
+    "fan_cannot_turn_off": {
+      "message": "This fan cannot be turned off: choose a speed between 1 and {max_speed}."
+    }
   }
 }

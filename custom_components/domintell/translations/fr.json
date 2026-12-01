@@ -341,5 +341,10 @@
       "key_31": "Touche 31",
       "key_32": "Touche 32"
     }
+  },
+  "exceptions": {
+    "fan_cannot_turn_off": {
+      "message": "Ce ventilateur ne peut pas être arrêté : choisissez une vitesse entre 1 et {max_speed}."
+    }
   }
 }
