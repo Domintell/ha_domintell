@@ -440,6 +440,9 @@ class LpStatus:
                     else:
                         tmp_int = [int(x) for x in data]
                         data = [tmp_int]
+                elif len(data) == 1:
+                    # Single channel (DDMX02 slave of one channel): "128" -> [128]
+                    data = [int(data[0])]
 
             except ValueError as ex:
                 raise ValueError("Invalid data for color io") from ex

@@ -59,7 +59,8 @@ class LightsController(BaseController):
                 if (len(data) >= 1) and (isinstance(data[0], int)):
                     my_io.state = event_data["data"][0]
                 elif (len(data) == 1) and (isinstance(data[0], list)):
-                    my_io.state = event_data["data"][0][0]
+                    # DDMX02 multiple channels: brightness of the highest channel
+                    my_io.state = max(data[0], default=0)
                 else:
                     self._logger.warning(
                         f"Status for Light IO has an incorrect format: data={data}"

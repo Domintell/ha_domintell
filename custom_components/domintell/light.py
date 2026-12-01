@@ -25,6 +25,7 @@ from .domintell_api import DomintellGateway
 from .domintell_api.controllers import LightsController
 from .domintell_api.controllers.events import EventType
 from .domintell_api.const import LED_INDICATOR_IO_TYPE_LIST
+from .domintell_api.iotypes import DmxType
 from .bridge import DomintellBridge
 from .entity import DomintellEntity, module_found
 from .const import DOMAIN
@@ -110,10 +111,6 @@ class DomintellLight(DomintellEntity, LightEntity):
                 if self._status_ref_io is not None:
                     self._color_mode = self._status_ref_io.color_mode
                     self._state = self._status_ref_io.state
-                    # Group [RGBW]: legacy on / off / toggle only, no color
-                    # or brightness command exists for a group of RW1
-                    if self._resource.io_type == 46:
-                        self._color_mode = set()
                     if hasattr(self._resource, "brightness_scale"):
                         self._brightness_scale = self._status_ref_io.brightness_scale
                         self._brightness = self._status_ref_io.brightness
@@ -131,6 +128,13 @@ class DomintellLight(DomintellEntity, LightEntity):
 
         if not self._attr_supported_color_modes:
             self._attr_supported_color_modes.add(ColorMode.ONOFF)
+
+        if getattr(self._resource, "dmx_type", None) == DmxType.UNKNOWN:
+            self._logger.warning(
+                f"DMX slave {self._resource.id} ({self._name}) is not configured "
+                "(DMX type 0): on / off only. Please check its configuration "
+                "in GoldenGate."
+            )
 
         if self._resource.module_type != "MEM":
             if hasattr(self._resource, "light_type"):
@@ -151,18 +155,25 @@ class DomintellLight(DomintellEntity, LightEntity):
         return self._resource.is_on()
 
     @property
+    def _color_io(self):
+        """IO holding the color: the reference IO for a group."""
+        if self._status_ref_io is not None:
+            return self._status_ref_io
+        return self._resource
+
+    @property
     def rgb_color(self) -> tuple | None:
-        """Return the RGB color value of this light."""
+        """Return the RGB color value of this light (at full value)."""
         if self.color_mode == ColorMode.RGB:
-            return self._state.as_tuple()[:3]
+            return self._color_io.display_color()[:3]
         else:
             return None
 
     @property
     def rgbw_color(self) -> tuple | None:
-        """Return the RGBW color value of this light."""
+        """Return the RGBW color value of this light (at full value)."""
         if self.color_mode == ColorMode.RGBW:
-            return self._state.as_tuple()[:4]
+            return self._color_io.display_color()[:4]
         else:
             return None
 
@@ -187,36 +198,31 @@ class DomintellLight(DomintellEntity, LightEntity):
         return color_mode
 
     async def async_turn_on(self, **kwargs) -> None:
-        """Turn the light on."""
+        """Turn the light on.
 
+        A color and a brightness given together are sent together: the color
+        at full value and the brightness on its own (see the light model in
+        iotypes.light_targets).
+        """
+
+        level: int | None = None
+        if ATTR_BRIGHTNESS in kwargs:
+            level = math.ceil(
+                brightness_to_value(self._brightness_scale, kwargs[ATTR_BRIGHTNESS])
+            )
+
+        color: dict | None = None
         if ATTR_RGBW_COLOR in kwargs:
             self._color_rgbw = kwargs[ATTR_RGBW_COLOR]
-            await self._resource.set_color(
-                {
-                    "r": self._color_rgbw[0],
-                    "g": self._color_rgbw[1],
-                    "b": self._color_rgbw[2],
-                    "w": self._color_rgbw[3],
-                }
-            )
-
+            color = dict(zip(("r", "g", "b", "w"), self._color_rgbw))
         elif ATTR_RGB_COLOR in kwargs:
             self._color_rgb = kwargs[ATTR_RGB_COLOR]
-            await self._resource.set_color(
-                {
-                    "r": self._color_rgb[0],
-                    "g": self._color_rgb[1],
-                    "b": self._color_rgb[2],
-                }
-            )
+            color = dict(zip(("r", "g", "b"), self._color_rgb))
 
-        elif ATTR_BRIGHTNESS in kwargs:
-            brightness = kwargs[ATTR_BRIGHTNESS]
-            value_in_range = math.ceil(
-                brightness_to_value(self._brightness_scale, brightness)
-            )
-            await self._resource.set_value(value_in_range)
-
+        if color is not None:
+            await self._resource.set_color(color, level)
+        elif level is not None:
+            await self._resource.set_value(level)
         else:
             await self._resource.turn_on()
 
