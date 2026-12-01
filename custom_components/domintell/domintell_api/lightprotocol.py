@@ -225,16 +225,22 @@ class LpStatus:
 
         elif self._io_type == 18:  # self._module_type == "AMP"
             # Raw Data Format: "1-1D-TUNE-6A-0FA0" -> Output 1, 29%, Tuner, 106.4000MHz
+            # The frequency is in MHz (integer part) + 1/10000 MHz (decimal part):
+            # "65-176F" -> 101 + 5999 / 10000 = 101.60 MHz
+            # Before version 5 of the module, there is no frequency: "1-1D-TUNE"
+            elements = self._raw_data.split("-")
+            if len(elements) < 3:
+                raise ValueError("Invalid data for Ampli")
             try:
-                elements = self._raw_data.split("-")
-
                 # ignore output number
                 data.append(int(elements[1], 16))
                 data.append(elements[2])
-                int_part = int(elements[3], 16)
-                dec_part = int(elements[4], 16)
-                frec_str = str(int_part) + "." + str(dec_part)
-                data.append(float(frec_str))
+                if len(elements) >= 5:
+                    int_part = int(elements[3], 16)
+                    dec_part = int(elements[4], 16)
+                    data.append(round(int_part + dec_part / 10000, 2))
+                else:
+                    data.append(None)
             except ValueError as ex:
                 raise ValueError("Invalid data for Ampli") from ex
         elif self._io_type in (6, 7):  # TypeTrvIo or TypeTrvBtIo

@@ -296,6 +296,11 @@
           }
         }
       }
+    },
+    "number": {
+      "radio_frequency": {
+        "name": "{output} radio frequency"
+      }
     }
   },
   "device_automation": {

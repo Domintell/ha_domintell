@@ -14,6 +14,7 @@ from .controllers.switches import SwitchesController, MomentarySwitchesControlle
 from .controllers.lights import LightsController
 from .controllers.covers import CoversController
 from .controllers.fans import FansController
+from .controllers.media_players import MediaPlayersController
 from .controllers.sensors import SensorsController
 from .controllers.scenes import ScenesController
 from .controllers.variables import VariablesController
@@ -146,6 +147,7 @@ class DomintellGateway:
         self._lights = LightsController(self)
         self._covers = CoversController(self)
         self._fans = FansController(self)
+        self._media_players = MediaPlayersController(self)
         self._sensors = SensorsController(self)
         self._scenes = ScenesController(self)
         self._variables = VariablesController(self)
@@ -228,6 +230,11 @@ class DomintellGateway:
     def fans(self) -> FansController:
         """Get the Fans Controller for managing all fan resources."""
         return self._fans
+
+    @property
+    def media_players(self) -> MediaPlayersController:
+        """Get the Media Players Controller for managing all sound outputs (DAMPLI01)."""
+        return self._media_players
 
     @property
     def sensors(self) -> SensorsController:
@@ -318,6 +325,7 @@ class DomintellGateway:
                     await self._lights.update(io_removed, io_added)
                     await self._covers.update(io_removed, io_added)
                     await self._fans.update(io_removed, io_added)
+                    await self._media_players.update(io_removed, io_added)
                     await self._sensors.update(io_removed, io_added)
                     await self._scenes.update(io_removed, io_added)
                     await self._variables.update(io_removed, io_added)
@@ -354,6 +362,7 @@ class DomintellGateway:
         await self._lights.initialize()
         await self._covers.initialize()
         await self._fans.initialize()
+        await self._media_players.initialize()
         await self._sensors.initialize()
         await self._scenes.initialize()
         await self._variables.initialize()

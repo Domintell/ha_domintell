@@ -3314,13 +3314,81 @@ class ElecIO(BaseIO):
         await self._gateway._client.send_command(command_message)
 
 
-class SoundIO(BaseIO):
-    """domintell SoundIO reprensentation."""
+SOUND_FREQUENCY_RANGE: tuple = (87.5, 108.0)  # FM band, in MHz
+SOUND_FREQUENCY_STEP: float = 0.05
 
-    # Note: This IO type is not handled
+# Sources of a DAMPLI01 output: status name -> (APPINFO key, %An number, default name)
+SOUND_SOURCES: dict = {
+    "TUNE": ("TUNER", 5, "FM"),
+    "AUX1": ("AUX1", 1, "Aux 1"),
+    "AUX2": ("AUX2", 2, "Aux 2"),
+    "AUX3": ("AUX3", 3, "Aux 3"),
+    "AUX4": ("AUX4", 4, "Aux 4"),
+}
+
+
+@dataclass
+class SoundState:
+    """State of a DAMPLI01 output (from its status)."""
+
+    volume: int = 0  # in %
+    source: str | None = None  # "TUNE", "AUX1" ... "AUX4"
+    frequency: float | None = None  # in MHz (None before version 5 of the module)
+
+
+def parse_sound_config(extra_info: list) -> tuple[int, dict]:
+    """Maximum volume and available sources of a DAMPLI01 output.
+
+    ["MAXVOL=100|TUNER=1,FM|AUX1=1,Libre 1|AUX2=0,Bluetooth|..."]
+    -> (100, {"TUNE": "FM", "AUX1": "Libre 1", ...}) (disabled sources left out)
+    Before PROG M 42.0 there is no such block: 100 % and all the sources, with
+    their default names.
+    """
+    values: dict = {}
+    if extra_info:
+        for item in extra_info[0].split("|"):
+            key, _, value = item.partition("=")
+            values[key.strip().upper()] = value
+
+    max_volume = 100
+    if values.get("MAXVOL", "").strip().isdigit():
+        max_volume = min(100, int(values["MAXVOL"]))
+
+    sources: dict = {}
+    for source, (key, _, default_name) in SOUND_SOURCES.items():
+        if key not in values:
+            if not values:
+                sources[source] = default_name
+            continue
+        enabled, _, name = values[key].partition(",")
+        if enabled.strip() == "1":
+            sources[source] = name.strip() or default_name
+    return max_volume, sources
+
+
+def sound_target(io) -> tuple:
+    """Legacy address and output holding the configuration, for a command.
+
+    A DAMPLI01 output: ("AMP00000B-2", output). A group (MEM [SOUND]):
+    ("MEM000010", reference output), its configuration (MAXVOL, sources) is
+    the one of its reference.
+    """
+    if io.module_type == "MEM":
+        ref = None
+        if io._ref_io is not None:
+            ref = io._gateway.modules.get_io(io._ref_io)
+        return (io.module_type + format(io.io_offset, "06X"), ref)
+    return (io.id[:9] + "-" + str(io.io_offset), io)
+
+
+class SoundIO(BaseIO):
+    """domintell SoundIO reprensentation (output of a DAMPLI01).
+
+    Legacy only: there is no new gen format for the sound outputs.
+    """
 
     def __init__(self, gateway, **kwargs) -> None:
-        kwargs["io_type"] = IO_TYPES_INT.get("TypeSoundIo", 23)
+        kwargs["io_type"] = IO_TYPES_INT.get("TypeSoundIo", 18)
 
         # Set io_name to default if empty (ie: "SoundIO #01")
         if kwargs["io_name"] == "":
@@ -3328,21 +3396,73 @@ class SoundIO(BaseIO):
 
         super().__init__(**kwargs)
         self._gateway = gateway
-        self._state: int = 0
+        self._state: SoundState = SoundState()
+        self._max_volume, self._sources = parse_sound_config(self.extra_info)
 
     @property
-    def state(self) -> int:
+    def state(self) -> SoundState:
         return self._state
 
     @state.setter
-    def state(self, state: int) -> None:
+    def state(self, state: SoundState) -> None:
         self._state = state
+
+    @property
+    def max_volume(self) -> int:
+        """Maximum volume of the output, in % (MAXVOL)."""
+        return self._max_volume
+
+    @property
+    def sources(self) -> dict:
+        """Available sources: {"TUNE": "FM", "AUX1": "Bluetooth", ...}."""
+        return self._sources
+
+    def is_on(self) -> bool:
+        # No on / off in the status: %O sets the volume to 0 %
+        return self._state.volume > 0
 
     async def update_state(self) -> None:
         await self._send_command("Get Status")
 
-    # TODO add possible commands
-    # like %F to set frequency
+    async def turn_on(self) -> None:
+        # %I: back to the last volume level
+        await self._send_sound("%I")
+
+    async def turn_off(self) -> None:
+        # %O: volume to 0 %
+        await self._send_sound("%O")
+
+    async def toggle(self) -> None:
+        await self._send_sound("")
+
+    async def set_volume(self, volume: int) -> None:
+        """Volume in %, limited to the maximum volume (MAXVOL) of the output."""
+        output = sound_target(self)[1]
+        max_volume = output.max_volume if output is not None else 100
+        volume = max(0, min(int(volume), max_volume))
+        await self._send_sound("%D" + str(volume))
+
+    async def select_source(self, source: str) -> None:
+        """Source "TUNE" or "AUX1" to "AUX4" (%A5, %A1 to %A4)."""
+        if source not in SOUND_SOURCES:
+            raise ValueError(f"Unknown sound source: {source}")
+        await self._send_sound("%A" + str(SOUND_SOURCES[source][1]))
+
+    async def set_frequency(self, frequency: float) -> None:
+        """Tuner frequency in MHz, refused outside the FM band (87.5 to 108 MHz).
+
+        The module (and a DGQG04, except for a group) sends any value as it is.
+        """
+        low, high = SOUND_FREQUENCY_RANGE
+        if not low <= frequency <= high:
+            raise ValueError(
+                f"Frequency {frequency} MHz out of range ({low} to {high} MHz)"
+            )
+        await self._send_sound(f"%F{frequency:.2f}")
+
+    async def _send_sound(self, command: str) -> None:
+        message = sound_target(self)[0] + command
+        await self._gateway._client.send_message(message)
 
     async def _send_command(self, cmd: str, value: int = 0) -> None:
         command_message = LpCommand(self.id, cmd, [value])

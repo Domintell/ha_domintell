@@ -35,7 +35,7 @@ SUPPORTED_MODULE_TYPE_LIST = (
     "V24",  # DTRVBT01
     "I10",  # DIN10V02
     "TPV",  # DTRP02
-    # "AMP",  # DAMPLI01 TODO For now
+    "AMP",  # DAMPLI01
     "D10",  # DOUT10V02
     "PBL",  # DPBTLCD0x
     "FAN",  # DFAN01
@@ -109,7 +109,7 @@ SUPPORTED_IO_TYPE_LIST = (
     15,  # "TypeLed8cIo"
     16,  # "TypeVar"
     17,  # "TypeVarSys"
-    # 18, #"TypeSoundIo" #TODO For now
+    18,  # "TypeSoundIo"
     # 19, #"TypeIrEmitIo"
     20,  # "TypePbLcdIo"
     21,  # "TypeIn10VIo"
@@ -386,7 +386,7 @@ IO_DEFAULT_TARGET_TYPES: dict = {
     15: "light",  # "TypeLed8cIo"
     16: "variable",  # "TypeVar"
     17: "variable",  # "TypeVarSys"
-    18: "unknown",  # "TypeSoundIo"
+    18: "media_player",  # "TypeSoundIo"
     19: "unknown",  # "TypeIrEmitIo"
     20: "light",  # "TypePbLcdIo"
     21: "analog",  # "TypeIn10VIo"
