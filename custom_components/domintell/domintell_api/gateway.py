@@ -177,6 +177,30 @@ class DomintellGateway:
         return None
 
     @property
+    def prog_m_version(self) -> tuple[int, int] | None:
+        """Return the PROG M version (major, minor) of the installation.
+
+        GETLPVER (from PROG M 43.7) is used when the gateway answers it,
+        otherwise the version comes from the APPINFO header.
+        """
+        lp_version = self._client.lp_version
+        if lp_version:
+            parts = lp_version.split(".")
+            if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+                return (int(parts[0]), int(parts[1]))
+
+        if self._app is not None and self._app.lp_version_major > 0:
+            return (self._app.lp_version_major, self._app.lp_version_minor)
+
+        return None
+
+    @property
+    def supports_simulate_push(self) -> bool:
+        """Return True if the newGen commands /104 and /105 are available."""
+        version = self.prog_m_version
+        return version is not None and version >= (43, 7)
+
+    @property
     def get_module_gateway(self):
         """Return the gateway module we're currently connected to."""
         return self._module_gateway

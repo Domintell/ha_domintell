@@ -501,6 +501,15 @@ class DomintellClient:
                     "{" not in message,  # voice info
                 ]
 
+                if "Command denied. Read-only user" in message:
+                    # From PROG M 43.7, a "Viewer" account cannot send commands
+                    self._logger.warning(
+                        "Command refused by the gateway: the GoldenGate account"
+                        " has the Viewer (read-only) role, an account with the"
+                        " Administrator role is required"
+                    )
+                    continue
+
                 if all(conditions) and self._on_message:
                     self._on_message(message)
 

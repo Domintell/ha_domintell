@@ -345,11 +345,31 @@
       "key_30": "Touche 30",
       "key_31": "Touche 31",
       "key_32": "Touche 32"
+    },
+    "action_type": {
+      "short_press": "Exécuter le lien appui court de {subtype}",
+      "long_press": "Exécuter le lien appui long de {subtype}",
+      "start_detection": "Exécuter le lien début de détection de {subtype}",
+      "end_detection": "Exécuter le lien fin de détection de {subtype}",
+      "gesture_up": "Exécuter le lien geste haut de {subtype}",
+      "gesture_down": "Exécuter le lien geste bas de {subtype}"
+    },
+    "extra_fields": {
+      "duration": "Durée (secondes, minimum 0,3)"
     }
   },
   "exceptions": {
     "fan_cannot_turn_off": {
       "message": "Ce ventilateur ne peut pas être arrêté : choisissez une vitesse entre 1 et {max_speed}."
+    },
+    "action_device_not_found": {
+      "message": "Le module Domintell de cette action d'appareil est introuvable."
+    },
+    "gateway_not_connected": {
+      "message": "La passerelle Domintell n'est pas connectée : le lien ne peut pas être exécuté."
+    },
+    "action_link_not_found": {
+      "message": "Aucun lien « {action} » n'est programmé sur {subtype} dans la configuration Domintell."
     }
   }
 }

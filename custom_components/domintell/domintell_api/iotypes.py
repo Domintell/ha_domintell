@@ -1,11 +1,55 @@
 from dataclasses import dataclass
+import asyncio
 import copy
+import logging
 from typing import Any
 import inspect
 import types
 from enum import Enum, StrEnum
-from .const import IO_TYPES_INT, IO_TYPES_STRING, cmd_type_legacy
-from .lightprotocol import LpCommand, construct_endpoint_id
+from .const import IO_TYPES_INT, IO_TYPES_STRING, cmd_type_legacy, cmd_type_new_gen
+from .lightprotocol import LpCommand, construct_endpoint_id, is_legacy_module
+
+_LOGGER = logging.getLogger(__name__)
+
+# Link programmed on an input in the Domintell configuration (APPINFO extra info)
+LINK_NONE = 0  # "NOLINK", "0", empty or None
+LINK_SHORT_PUSH = 1  # "PUSH=SHORT" or "1": short push only
+LINK_SHORT_AND_LONG_PUSH = 2  # "PUSH=LONG" or "2": short and long push
+
+# A long push must last at least 300 ms
+LONG_PUSH_MIN_DURATION = 0.3
+
+
+def link_type_from_extra_info(extra_info: list | None) -> int:
+    """Return the link type of an input from its APPINFO extra info.
+
+    Legacy lines give "PUSH=SHORT", "PUSH=LONG" or "NOLINK" (converted to
+    "1", "2", "0" for push-button modules only), newGen lines give 0, 1 or 2.
+    """
+    if not extra_info:
+        return LINK_NONE
+
+    match str(extra_info[0]).strip().upper():
+        case "1" | "PUSH=SHORT":
+            return LINK_SHORT_PUSH
+        case "2" | "PUSH=LONG":
+            return LINK_SHORT_AND_LONG_PUSH
+        case _:
+            return LINK_NONE
+
+
+async def send_link_command(io, cmd: str, new_cmd: str = "Simulate Push") -> None:
+    """Send the command that executes the links of an input.
+
+    From PROG M 43.7, newGen modules use /104|<n> (/105|<n> for gestures).
+    Before, and for legacy modules (%Pn), the old command /<n> is used.
+    """
+    if not is_legacy_module(io.module_type) and io._gateway.supports_simulate_push:
+        command_message = LpCommand(io.id, new_cmd, [cmd_type_new_gen[cmd]])
+    else:
+        command_message = LpCommand(io.id, cmd)
+
+    await io._gateway._client.send_command(command_message)
 
 
 class PushState(Enum):
@@ -1104,19 +1148,27 @@ class InputTriggerIO(BaseIO):
     async def update_state(self) -> None:
         await self._send_command("Get Status")
 
+    @property
+    def link_type(self) -> int:
+        return link_type_from_extra_info(self.extra_info)
+
     async def execute_link(self, push_state: PushState) -> None:
-        print(f"Execute link for {push_state} of InputTriggerIO id: {self.id}")
-        cmd = "Start Of Short Push"
+        _LOGGER.debug("Execute link for %s of InputTriggerIO id: %s", push_state, self.id)
         match push_state:
             case PushState.START_SHORT_PUSH:
                 cmd = "Start Of Short Push"
             case PushState.END_SHORT_PUSH:
                 cmd = "End Of Short Push"
             case _:
-                print("Unkown push state:", push_state)
+                _LOGGER.warning("Unknown push state: %s", push_state)
                 return
 
-        await self._send_command(cmd)
+        await send_link_command(self, cmd)
+
+    async def short_push(self) -> None:
+        """Execute the links of a short push (start then end)."""
+        await self.execute_link(PushState.START_SHORT_PUSH)
+        await self.execute_link(PushState.END_SHORT_PUSH)
 
     async def _send_command(self, cmd: str) -> None:
         command_message = LpCommand(self.id, cmd)
@@ -1148,9 +1200,12 @@ class InputIO(BaseIO):
     async def update_state(self) -> None:
         await self._send_command("Get Status")
 
+    @property
+    def link_type(self) -> int:
+        return link_type_from_extra_info(self.extra_info)
+
     async def execute_link(self, push_state: PushState) -> None:
-        print(f"Execute link for {push_state} of InputIO id: {self.id}")
-        cmd = "Start Of Short Push"
+        _LOGGER.debug("Execute link for %s of InputIO id: %s", push_state, self.id)
         match push_state:
             case PushState.START_SHORT_PUSH:
                 cmd = "Start Of Short Push"
@@ -1161,10 +1216,31 @@ class InputIO(BaseIO):
             case PushState.END_LONG_PUSH:
                 cmd = "End Of Long Push"
             case _:
-                print("Unkown push state:", push_state)
+                _LOGGER.warning("Unknown push state: %s", push_state)
                 return
 
-        await self._send_command(cmd)
+        await send_link_command(self, cmd)
+
+    async def short_push(self) -> None:
+        """Execute the links of a short push.
+
+        With short and long push enabled (PUSH=LONG), the short push links are
+        executed at the end of the short push only. With short push only
+        (PUSH=SHORT), they are executed at its start and at its end.
+        """
+        if self.link_type != LINK_SHORT_AND_LONG_PUSH:
+            await self.execute_link(PushState.START_SHORT_PUSH)
+        await self.execute_link(PushState.END_SHORT_PUSH)
+
+    async def long_push(self, duration: float = LONG_PUSH_MIN_DURATION) -> None:
+        """Execute the links of a long push lasting at least 300 ms.
+
+        The end of the long push is always sent: a start without an end
+        blocks the physical button.
+        """
+        await self.execute_link(PushState.START_LONG_PUSH)
+        await asyncio.sleep(max(duration, LONG_PUSH_MIN_DURATION))
+        await self.execute_link(PushState.END_LONG_PUSH)
 
     async def _send_command(self, cmd: str) -> None:
         command_message = LpCommand(self.id, cmd)
@@ -2498,8 +2574,7 @@ class GestureIO(BaseIO):
         await self._send_command("Get Status")
 
     async def execute_link(self, gesture: GestureState) -> None:
-        print(f"Execute link for {gesture} of GestureIO id: {self.id}")
-        cmd = "Gesture up"
+        _LOGGER.debug("Execute link for %s of GestureIO id: %s", gesture, self.id)
         match gesture:
             case GestureState.GESTURE_RIGHT:
                 cmd = "Gesture Right"
@@ -2512,13 +2587,14 @@ class GestureIO(BaseIO):
             case GestureState.GESTURE_PUSH:
                 cmd = "Gesture Push"
             case _:
-                print("Unkown gesture state:", gesture)
+                _LOGGER.warning("Unknown gesture state: %s", gesture)
                 return
 
-        await self._send_command(cmd)
+        await send_link_command(self, cmd, "Simulate Gesture")
 
-    async def _send_command(self, cmd: str, value: int = 0) -> None:
-        command_message = LpCommand(self.id, cmd, [value])
+    async def _send_command(self, cmd: str, value: int | None = None) -> None:
+        data = [value] if value is not None else None
+        command_message = LpCommand(self.id, cmd, data)
         await self._gateway._client.send_command(command_message)
 
 
@@ -2931,22 +3007,26 @@ class MovIO(BaseIO):
     async def update_state(self) -> None:
         await self._send_command("Get Status")
 
+    @property
+    def link_type(self) -> int:
+        return link_type_from_extra_info(self.extra_info)
+
     async def execute_link(self, detection_state: MotionState) -> None:
-        print(f"Execute link for {detection_state} of MovIO id: {self.id}")
-        cmd = "Start Of Short Push"
+        _LOGGER.debug("Execute link for %s of MovIO id: %s", detection_state, self.id)
         match detection_state:
             case MotionState.START_DETECTION:
                 cmd = "Start Of Detection"
             case MotionState.END_DETECTION:
                 cmd = "End Of Detection"
             case _:
-                print("Unkown detection state:", detection_state)
+                _LOGGER.warning("Unknown detection state: %s", detection_state)
                 return
 
-        await self._send_command(cmd)
+        await send_link_command(self, cmd)
 
-    async def _send_command(self, cmd: str, value: int = 0) -> None:
-        command_message = LpCommand(self.id, cmd, [value])
+    async def _send_command(self, cmd: str, value: int | None = None) -> None:
+        data = [value] if value is not None else None
+        command_message = LpCommand(self.id, cmd, data)
         await self._gateway._client.send_command(command_message)
 
 

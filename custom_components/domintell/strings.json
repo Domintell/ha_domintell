@@ -344,11 +344,31 @@
       "key_30": "Key 30",
       "key_31": "Key 31",
       "key_32": "Key 32"
+    },
+    "action_type": {
+      "short_press": "Run the short press link of {subtype}",
+      "long_press": "Run the long press link of {subtype}",
+      "start_detection": "Run the start of detection link of {subtype}",
+      "end_detection": "Run the end of detection link of {subtype}",
+      "gesture_up": "Run the gesture up link of {subtype}",
+      "gesture_down": "Run the gesture down link of {subtype}"
+    },
+    "extra_fields": {
+      "duration": "Duration (seconds, minimum 0.3)"
     }
   },
   "exceptions": {
     "fan_cannot_turn_off": {
       "message": "This fan cannot be turned off: choose a speed between 1 and {max_speed}."
+    },
+    "action_device_not_found": {
+      "message": "The Domintell module of this device action was not found."
+    },
+    "gateway_not_connected": {
+      "message": "The Domintell gateway is not connected: the link cannot be executed."
+    },
+    "action_link_not_found": {
+      "message": "No link \"{action}\" is programmed on {subtype} in the Domintell configuration."
     }
   }
 }

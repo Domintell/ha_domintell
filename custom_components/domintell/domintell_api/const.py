@@ -1349,6 +1349,7 @@ cmd_type_new_gen: dict[str, int] = {
     "Set Mode Regulation": 82,
     "Get Status": 103,
     "Simulate Push": 104,  # (from PROG M 43.7)
+    "Simulate Gesture": 105,  # (from PROG M 43.7)
 }
 
 cmd_type_legacy: dict[str, str] = {

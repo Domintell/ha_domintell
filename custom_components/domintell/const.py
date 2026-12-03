@@ -70,6 +70,22 @@ MOTION_EVENTS_TYPES = [
 ]
 
 
+# Device actions: execute the links programmed on an input in the Domintell
+# configuration (the gateway simulates a push)
+BUTTON_DEVICE_ACTIONS_SHORT_TYPES = ["short_press"]  # PUSH=SHORT
+BUTTON_DEVICE_ACTIONS_LONG_TYPES = ["short_press", "long_press"]  # PUSH=LONG
+MOTION_DEVICE_ACTIONS_TYPES = ["start_detection", "end_detection"]
+GESTURE_DEVICE_ACTIONS_TYPES = [
+    # Not yet supported by the DTSC05 firmware
+    # "gesture_right",
+    # "gesture_left",
+    "gesture_up",
+    "gesture_down",
+    # "gesture_push",
+]
+CONF_DURATION = "duration"
+
+
 IR_CODE_EVENTS_TYPES = ["no_key"] + [f"key_{i:02d}" for i in range(1, 33)]
 
 
