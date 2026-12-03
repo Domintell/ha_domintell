@@ -114,6 +114,7 @@ This integration supports the following Domintell modules:
 - **Output interface:**
   - DLB01
   - DDIMLV01
+  - DDMX01
   - DDMX02
   - DINTDALI01
   - Airco ModBus module
@@ -132,6 +133,7 @@ This integration supports the following Domintell modules:
   - DTSC02/04
   - DTSC05
 - **Others:**
+  - DAMPLI01
   - DOORSTATION
 - **Features:**
   - Scene
@@ -141,8 +143,6 @@ This integration supports the following Domintell modules:
   - Thermostat
 - **Comming soon:**
   - DMONOELEC01
-  - DAMPLI01
-  - DDMX01
 
 ## Unsupported Devices and features
 
