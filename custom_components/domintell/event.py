@@ -104,9 +104,8 @@ class DomintellButton(DomintellEntity, EventEntity):
         self._attr_assumed_state = False
         self._attr_device_class = EventDeviceClass.BUTTON
 
-        # By default button events must be not visible
-        self._attr_entity_registry_visible_default = False
-        # self._attr_entity_registry_enabled_default = False # TODO désactive donc non utilisable
+        # Visible: hidden entities are left out of the button triggers of HA 2026.12
+        # (device or area target).
 
         module = self._api.modules.get_module_of_io(self._resource.id)
         device_id = f"{self._bridge.config_entry.unique_id}_{module.id}"
@@ -194,6 +193,11 @@ class DomintellButton(DomintellEntity, EventEntity):
     async def async_added_to_hass(self) -> None:
         """Call when entity is added."""
         await super().async_added_to_hass()
+
+        # Older versions hid button events by default: show them again,
+        # unless the user hid them.
+        if self.registry_entry and self.registry_entry.hidden_by == er.RegistryEntryHider.INTEGRATION:
+            er.async_get(self.hass).async_update_entity(self.entity_id, hidden_by=None)
 
         # Add value_changed callbacks.
         self.async_on_remove(
