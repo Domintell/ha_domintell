@@ -28,7 +28,6 @@ from .domintell_api.iotypes import (
     PushState,
     GestureState,
     MotionState,
-    LINK_SHORT_AND_LONG_PUSH,
     LONG_PUSH_MIN_DURATION,
 )
 from .domintell_api.const import is_module_legacy
@@ -156,9 +155,10 @@ class DomintellButton(DomintellEventEntity):
 
         # The short / long push is only known when the gateway sends newGen
         # statuses: a legacy module without DNET only sends PRESSED / RELEASED.
+        # The long push support is a setting of the input that the APPINFO only
+        # shows when a long push link exists (PUSH=LONG): any input may send it.
         self._long_push = (
             self._resource.io_type == 2  # TypeInputIo
-            and self._resource.link_type == LINK_SHORT_AND_LONG_PUSH
             and (
                 not is_module_legacy(self._resource.module_type)
                 or len(self._api.modules.get_modules_dnet()) > 0
