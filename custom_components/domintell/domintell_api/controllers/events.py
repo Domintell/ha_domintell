@@ -157,9 +157,7 @@ class EventsController:
         self._tasks.discard(task)
         if not task.cancelled() and task.exception() is not None:
             self._logger.error(
-                "Error in event callback: %r",
-                task.exception(),
-                exc_info=task.exception(),
+                "Error in event callback: %r", task.exception(), exc_info=task.exception()
             )
 
     def emit(self, event_type: EventType, data: dict | None = None) -> None:
@@ -210,7 +208,6 @@ class EventsController:
         for status in status_list:
             data: list = []
             muliple_sub_status = []
-
             self._logger.debug("Status received: '%s'", status.message)
 
             # Split data in atomic event

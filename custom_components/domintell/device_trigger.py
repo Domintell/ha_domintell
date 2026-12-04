@@ -51,7 +51,7 @@ async def async_get_triggers(
 
     triggers: list[dict[str, Any]] = []
 
-    for conf_entry_id in device_entry.config_entries:
+    for conf_entry_id in get_device_config_entry_ids(device_entry):
         config_entry = hass.config_entries.async_get_entry(conf_entry_id)
         if (
             config_entry is None
@@ -158,6 +158,19 @@ async def async_attach_trigger(
 
 
 @callback
+def get_device_config_entry_ids(device_entry: dr.DeviceEntry) -> set[str]:
+    """Return the config entry ids of a device entry.
+
+    Since HA 2026.12 a device belongs to a single config entry
+    (config_entry_id) and config_entries is deprecated (removed in 2027.10).
+    Older versions only have config_entries.
+    """
+    config_entry_id = getattr(device_entry, "config_entry_id", None)
+    if config_entry_id is not None:
+        return {config_entry_id}
+    return device_entry.config_entries
+
+
 def get_domintell_device_id(device_entry: dr.DeviceEntry) -> str | None:
     """Get Domintell device id from device entry."""
     for identifier in device_entry.identifiers:

@@ -19,6 +19,7 @@ from .const import (
     cmd_type_new_gen,
     cmd_type_legacy,
 )
+from .errors import IoTypeNotSupported
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -598,7 +599,7 @@ class LpStatus:
 
         # Ignore unsupported io_type
         if self._io_type not in SUPPORTED_IO_TYPE_LIST:
-            raise TypeError(f"Unsupported io type: {self._io_type}")
+            raise IoTypeNotSupported(f"Unsupported io type: {self._io_type}")
 
         # Formatting end_of_sn
         end_of_sn_hex = f"{end_of_sn:06X}"  # formatting with 0-padding to 6 digits
@@ -736,7 +737,7 @@ class LpStatus:
 
         # Ignore unsupported io_type
         if self._io_type not in SUPPORTED_IO_TYPE_LIST:
-            raise TypeError(f"Unsupported io type: {self._io_type}")
+            raise IoTypeNotSupported(f"Unsupported io type: {self._io_type}")
 
         self._data = self._parse_raw_data_legacy()
         self._status_requested = False
@@ -1095,7 +1096,8 @@ class LpAppInfo:
 
             # Search paterne of analogic mode
             pattern = r"MIN=(.*)-MAX=(.*)-UNIT=(.*)"
-            match = re.search(pattern, extra_info[0])
+            # No extra info before PROG M 39.1: default to analog (else below)
+            match = re.search(pattern, extra_info[0]) if extra_info else None
 
             if match:
                 # Format: ["ANALOG-MIN=-10.5-MAX=120-UNIT=°C"]

@@ -23,7 +23,7 @@ from .const import (
     GESTURE_DEVICE_ACTIONS_TYPES,
     MOTION_DEVICE_ACTIONS_TYPES,
 )
-from .device_trigger import get_domintell_device_id
+from .device_trigger import get_device_config_entry_ids, get_domintell_device_id
 from .domintell_api.iotypes import (
     LINK_NONE,
     LINK_SHORT_AND_LONG_PUSH,
@@ -58,7 +58,7 @@ MOTION_STATES = {
 
 def _get_api(hass: HomeAssistant, device_entry: dr.DeviceEntry):
     """Return the Domintell api of a loaded config entry of this device."""
-    for conf_entry_id in device_entry.config_entries:
+    for conf_entry_id in get_device_config_entry_ids(device_entry):
         config_entry = hass.config_entries.async_get_entry(conf_entry_id)
         if (
             config_entry is not None

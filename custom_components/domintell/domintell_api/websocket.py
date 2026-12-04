@@ -12,6 +12,7 @@ import websockets
 
 from .const import SUPPORTED_MODULE_TYPE_LIST
 from .errors import (
+    IoTypeNotSupported,
     MaxConnectedClient,
     InvalidCredentials,
     SessionNotOpened,
@@ -537,6 +538,12 @@ class DomintellClient:
                                     # Is a newGen status
                                     lp_status_list.append(new_status)
 
+                        except IoTypeNotSupported as ex:
+                            # IO type not handled by the integration (ie: camera
+                            # of a DST, type 14): not an error, ignore the line
+                            self._logger.debug(
+                                f"Status message ignored: '{line}' - {ex}"
+                            )
                         except Exception as ex:
                             self._logger.error(
                                 f"Error parsing status message: '{line}' - {ex}"
