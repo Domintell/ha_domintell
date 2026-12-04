@@ -25,18 +25,31 @@ PLATFORMS = [
 CONF_MODULE_TYPE = "module_type"
 CONF_MODULE_SN = "module_serial_number"
 
-BUTTON_EVENTS_TYPES = [
-    "released",
-    "start_short_push",
-    "end_short_push",
-    "start_long_push",
-    "end_long_push",
-    "pressed",
+# Standard event types of the button device class (homeassistant.components.event
+# ButtonEventType, HA 2026.12). Plain strings: the enum does not exist before.
+# They are used by the HA triggers "button.pressed", "button.held" and
+# "button.hold_ended".
+BUTTON_EVENT_PRESS_START = "press_start"
+BUTTON_EVENT_PRESS_END = "press_end"
+BUTTON_EVENT_SINGLE_PRESS = "single_press"
+BUTTON_EVENT_LONG_PRESS_START = "long_press_start"
+BUTTON_EVENT_LONG_PRESS_END = "long_press_end"
+
+# Button that only sends the edges of the push: short push only (NOLINK,
+# PUSH=SHORT, TypeInputTriggerIo) or legacy module without DNET (statuses
+# PRESSED / RELEASED only)
+SIMPLE_PRESS_EVENTS_TYPES = [
+    BUTTON_EVENT_PRESS_START,
+    BUTTON_EVENT_PRESS_END,
 ]
 
-SIMPLE_PRESS_EVENTS_TYPES = [
-    "start_short_push",
-    "end_short_push",
+# Button with short and long push (PUSH=LONG / 2)
+BUTTON_EVENTS_TYPES = [
+    BUTTON_EVENT_PRESS_START,
+    BUTTON_EVENT_PRESS_END,
+    BUTTON_EVENT_SINGLE_PRESS,
+    BUTTON_EVENT_LONG_PRESS_START,
+    BUTTON_EVENT_LONG_PRESS_END,
 ]
 
 # Doorstation (DST): a doorbell event entity must offer the standard "ring" type,

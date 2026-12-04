@@ -223,13 +223,13 @@
         "state_attributes": {
           "event_type": {
             "state": {
-              "released": "Released",
-              "start_short_push": "Start of short push",
-              "end_short_push": "End of short push",
-              "start_long_push": "Start of long push",
-              "end_long_push": "End of long push",
-              "pressed": "Pressed",
-              "ring": "Ring"
+              "press_start": "Press start",
+              "press_end": "Press end",
+              "single_press": "Single press",
+              "long_press_start": "Long press start",
+              "long_press_end": "Long press end",
+              "ring": "Ring",
+              "end_short_push": "End of short push"
             }
           }
         }

@@ -20,7 +20,13 @@ from .domintell_api.controllers.sensors import (
     MotionController,
 )
 from .domintell_api.controllers.events import EventType
-from .domintell_api.iotypes import PushState, GestureState, MotionState
+from .domintell_api.iotypes import (
+    PushState,
+    GestureState,
+    MotionState,
+    LINK_SHORT_AND_LONG_PUSH,
+)
+from .domintell_api.const import is_module_legacy
 from .bridge import DomintellBridge
 from .entity import DomintellEntity, module_found
 
@@ -28,6 +34,11 @@ from .const import (
     DOMAIN,
     CONF_SUBTYPE,
     BUTTON_EVENTS_TYPES,
+    BUTTON_EVENT_PRESS_START,
+    BUTTON_EVENT_PRESS_END,
+    BUTTON_EVENT_SINGLE_PRESS,
+    BUTTON_EVENT_LONG_PRESS_START,
+    BUTTON_EVENT_LONG_PRESS_END,
     GESTURE_EVENTS_TYPES,
     MOTION_EVENTS_TYPES,
     SIMPLE_PRESS_EVENTS_TYPES,
@@ -101,20 +112,25 @@ class DomintellButton(DomintellEntity, EventEntity):
         device_id = f"{self._bridge.config_entry.unique_id}_{module.id}"
         self._attr_unique_id = f"{device_id}_{resource.id}"
 
-        match self._resource.io_type:
-            case 2:  # TypeInputIo
-                self._attr_device_class = EventDeviceClass.BUTTON
-                self._attr_event_types = BUTTON_EVENTS_TYPES
-            case 53:  # TypeInputTriggerIo
-                if self._resource.module_type == "DST":  # Doorstation
-                    self._attr_device_class = EventDeviceClass.DOORBELL
-                    self._attr_event_types = DOORBELL_EVENTS_TYPES
-                else:
-                    self._attr_device_class = EventDeviceClass.BUTTON
-                    self._attr_event_types = SIMPLE_PRESS_EVENTS_TYPES
-            case _:
-                self._attr_device_class = EventDeviceClass.BUTTON
-                self._attr_event_types = BUTTON_EVENTS_TYPES
+        # The short / long push is only known when the gateway sends newGen
+        # statuses: a legacy module without DNET only sends PRESSED / RELEASED.
+        self._long_push = (
+            self._resource.io_type == 2  # TypeInputIo
+            and self._resource.link_type == LINK_SHORT_AND_LONG_PUSH
+            and (
+                not is_module_legacy(self._resource.module_type)
+                or len(self._api.modules.get_modules_dnet()) > 0
+            )
+        )
+
+        if self._resource.io_type == 53 and self._resource.module_type == "DST":
+            # Doorstation
+            self._attr_device_class = EventDeviceClass.DOORBELL
+            self._attr_event_types = DOORBELL_EVENTS_TYPES
+        elif self._long_push:
+            self._attr_event_types = BUTTON_EVENTS_TYPES
+        else:
+            self._attr_event_types = SIMPLE_PRESS_EVENTS_TYPES
 
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, device_id)},
@@ -136,25 +152,41 @@ class DomintellButton(DomintellEntity, EventEntity):
 
         if event_type == EventType.RESOURCE_UPDATED:
             self._logger.debug("Received status update for %s", self.entity_id)
-            match resource.state:
-                case PushState.RELEASED:
-                    value = "released"
-                case PushState.START_SHORT_PUSH:
-                    if self.device_class == EventDeviceClass.DOORBELL:
+            if self.device_class == EventDeviceClass.DOORBELL:
+                match resource.state:
+                    case PushState.START_SHORT_PUSH:
                         value = "ring"
-                    else:
-                        value = "start_short_push"
-                case PushState.END_SHORT_PUSH:
-                    value = "end_short_push"
-                case PushState.START_LONG_PUSH:
-                    value = "start_long_push"
-                case PushState.END_LONG_PUSH:
-                    value = "end_long_push"
-                case PushState.PRESSED:
-                    value = "pressed"
-                case _:
-                    value = "unknown"
-                    return
+                    case PushState.END_SHORT_PUSH:
+                        value = "end_short_push"
+                    case _:
+                        return
+            else:
+                match resource.state:
+                    case PushState.START_SHORT_PUSH | PushState.PRESSED:
+                        value = BUTTON_EVENT_PRESS_START
+                    case PushState.END_SHORT_PUSH:
+                        # With long push managed, this status means "short push"
+                        value = (
+                            BUTTON_EVENT_SINGLE_PRESS
+                            if self._long_push
+                            else BUTTON_EVENT_PRESS_END
+                        )
+                    case PushState.RELEASED:
+                        value = BUTTON_EVENT_PRESS_END
+                    case PushState.START_LONG_PUSH:
+                        value = BUTTON_EVENT_LONG_PRESS_START
+                    case PushState.END_LONG_PUSH:
+                        value = BUTTON_EVENT_LONG_PRESS_END
+                    case _:
+                        return
+
+            if value not in self.event_types:
+                # Status not expected for this button configuration (ie: long
+                # push status while PUSH=SHORT): _trigger_event would raise
+                self._logger.debug(
+                    "Event %s not declared for %s, ignored", value, self.entity_id
+                )
+                return
 
             self._trigger_event(value)
             self.async_write_ha_state()

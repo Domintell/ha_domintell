@@ -224,13 +224,13 @@
         "state_attributes": {
           "event_type": {
             "state": {
-              "released": "Relâché",
-              "start_short_push": "Début d'appui court",
-              "end_short_push": "Fin d'appui court",
-              "start_long_push": "Début d'appui long",
-              "end_long_push": "Fin d'appui long",
-              "pressed": "Appuyé",
-              "ring": "Sonnerie"
+              "press_start": "Début d'appui",
+              "press_end": "Fin d'appui",
+              "single_press": "Appui court",
+              "long_press_start": "Début d'appui long",
+              "long_press_end": "Fin d'appui long",
+              "ring": "Sonnerie",
+              "end_short_push": "Fin d'appui court"
             }
           }
         }
