@@ -371,5 +371,47 @@
     "action_link_not_found": {
       "message": "Aucun lien « {action} » n'est programmé sur {subtype} dans la configuration Domintell."
     }
+  },
+  "selector": {
+    "link": {
+      "options": {
+        "short_press": "Appui court",
+        "long_press": "Appui long",
+        "gesture_up": "Geste haut",
+        "gesture_down": "Geste bas"
+      }
+    },
+    "detector_link": {
+      "options": {
+        "start_detection": "Début de détection",
+        "end_detection": "Fin de détection"
+      }
+    }
+  },
+  "services": {
+    "execute_link": {
+      "name": "Exécuter le lien",
+      "description": "Exécute un lien programmé dans la configuration Domintell sur un bouton poussoir, une entrée ou un geste, comme s'il était actionné.",
+      "fields": {
+        "link": {
+          "name": "Lien",
+          "description": "Lien à exécuter. Appui long seulement sur un bouton PUSH=LONG, geste haut / bas seulement sur un geste."
+        },
+        "duration": {
+          "name": "Durée",
+          "description": "Durée de l'appui long, en secondes (minimum 0,3)."
+        }
+      }
+    },
+    "execute_detector_link": {
+      "name": "Exécuter le lien du détecteur",
+      "description": "Exécute un lien programmé dans la configuration Domintell sur un détecteur de mouvement, comme s'il détectait un mouvement.",
+      "fields": {
+        "link": {
+          "name": "Lien",
+          "description": "Lien à exécuter : début ou fin de détection."
+        }
+      }
+    }
   }
 }

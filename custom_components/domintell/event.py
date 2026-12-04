@@ -10,8 +10,12 @@ from homeassistant.components.event import (
     EventEntity,
     EventEntityDescription,
 )
+import voluptuous as vol
+
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .domintell_api import DomintellGateway
@@ -25,14 +29,20 @@ from .domintell_api.iotypes import (
     GestureState,
     MotionState,
     LINK_SHORT_AND_LONG_PUSH,
+    LONG_PUSH_MIN_DURATION,
 )
 from .domintell_api.const import is_module_legacy
 from .bridge import DomintellBridge
 from .entity import DomintellEntity, module_found
+from .device_action import async_execute_link, io_link_actions
 
 from .const import (
     DOMAIN,
+    CONF_DURATION,
     CONF_SUBTYPE,
+    ATTR_LINK,
+    LINK_SERVICE_TYPES,
+    SERVICE_EXECUTE_LINK,
     BUTTON_EVENTS_TYPES,
     BUTTON_EVENT_PRESS_START,
     BUTTON_EVENT_PRESS_END,
@@ -76,6 +86,18 @@ async def async_setup_entry(
         else:
             return
 
+    # Entity service: execute a link of the input ("By target" in the action editor)
+    entity_platform.async_get_current_platform().async_register_entity_service(
+        SERVICE_EXECUTE_LINK,
+        {
+            vol.Required(ATTR_LINK): vol.In(LINK_SERVICE_TYPES),
+            vol.Optional(CONF_DURATION): vol.All(
+                vol.Coerce(float), vol.Range(min=LONG_PUSH_MIN_DURATION)
+            ),
+        },
+        "async_execute_link",
+    )
+
     # Add all current items in controller
     for item in controller:
         async_add_entity(EventType.RESOURCE_ADDED, item)
@@ -86,7 +108,28 @@ async def async_setup_entry(
     )
 
 
-class DomintellButton(DomintellEntity, EventEntity):
+class DomintellEventEntity(DomintellEntity, EventEntity):
+    """Domintell event entity whose links can be executed."""
+
+    async def async_execute_link(self, link: str, duration: float | None = None) -> None:
+        """Execute a link of the input (execute_link service)."""
+        if not self._api.is_connected:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="gateway_not_connected"
+            )
+
+        links = io_link_actions(self._resource)
+        if links is None or link not in links[0]:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="action_link_not_found",
+                translation_placeholders={"action": link, "subtype": self.entity_id},
+            )
+
+        await async_execute_link(self._resource, link, duration)
+
+
+class DomintellButton(DomintellEventEntity):
     """Representation of a Domintell Button."""
 
     def __init__(self, bridge: DomintellBridge, controller: ButtonController, resource):
@@ -209,7 +252,7 @@ class DomintellButton(DomintellEntity, EventEntity):
         )
 
 
-class DomintellGesture(DomintellEntity, EventEntity):
+class DomintellGesture(DomintellEventEntity):
     """Representation of a Domintell Gesture."""
 
     def __init__(self, bridge: DomintellBridge, controller: ButtonController, resource):
@@ -228,8 +271,8 @@ class DomintellGesture(DomintellEntity, EventEntity):
         self._attr_device_class = EventDeviceClass.BUTTON
         self._attr_event_types = GESTURE_EVENTS_TYPES
 
-        # By default gesture events must be not visible
-        self._attr_entity_registry_visible_default = False
+        # Visible, like the buttons: hidden entities are left out of the
+        # "By target" selector of the action editor (execute_link service).
 
         module = self._api.modules.get_module_of_io(self._resource.id)
         device_id = f"{self._bridge.config_entry.unique_id}_{module.id}"
@@ -281,6 +324,11 @@ class DomintellGesture(DomintellEntity, EventEntity):
         """Call when entity is added."""
         await super().async_added_to_hass()
 
+        # Older versions hid gesture events by default: show them again,
+        # unless the user hid them.
+        if self.registry_entry and self.registry_entry.hidden_by == er.RegistryEntryHider.INTEGRATION:
+            er.async_get(self.hass).async_update_entity(self.entity_id, hidden_by=None)
+
         # Add value_changed callbacks.
         self.async_on_remove(
             self._controller.subscribe(
@@ -291,7 +339,7 @@ class DomintellGesture(DomintellEntity, EventEntity):
         )
 
 
-class DomintellMotion(DomintellEntity, EventEntity):
+class DomintellMotion(DomintellEventEntity):
     """Representation of a Domintell Motion detector."""
 
     def __init__(self, bridge: DomintellBridge, controller: MotionController, resource):
@@ -366,7 +414,7 @@ class DomintellMotion(DomintellEntity, EventEntity):
         )
 
 
-class DomintellIrDetector(DomintellEntity, EventEntity):
+class DomintellIrDetector(DomintellEventEntity):
     """Representation of a Domintell IR detector."""
 
     def __init__(self, bridge: DomintellBridge, controller: ButtonController, resource):

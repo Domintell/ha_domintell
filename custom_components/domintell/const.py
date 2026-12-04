@@ -98,6 +98,14 @@ GESTURE_DEVICE_ACTIONS_TYPES = [
 ]
 CONF_DURATION = "duration"
 
+# Entity service of the event entities: execute a link of the input
+SERVICE_EXECUTE_LINK = "execute_link"
+ATTR_LINK = "link"
+LINK_SERVICE_TYPES = ["short_press", "long_press", "gesture_up", "gesture_down"]
+# Same for the motion detectors (binary sensors)
+SERVICE_EXECUTE_DETECTOR_LINK = "execute_detector_link"
+DETECTOR_LINK_SERVICE_TYPES = ["start_detection", "end_detection"]
+
 
 IR_CODE_EVENTS_TYPES = ["no_key"] + [f"key_{i:02d}" for i in range(1, 33)]
 

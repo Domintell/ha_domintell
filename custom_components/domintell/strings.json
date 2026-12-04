@@ -370,5 +370,47 @@
     "action_link_not_found": {
       "message": "No link \"{action}\" is programmed on {subtype} in the Domintell configuration."
     }
+  },
+  "selector": {
+    "link": {
+      "options": {
+        "short_press": "Short press",
+        "long_press": "Long press",
+        "gesture_up": "Gesture up",
+        "gesture_down": "Gesture down"
+      }
+    },
+    "detector_link": {
+      "options": {
+        "start_detection": "Start of detection",
+        "end_detection": "End of detection"
+      }
+    }
+  },
+  "services": {
+    "execute_link": {
+      "name": "Execute link",
+      "description": "Runs a link programmed in the Domintell configuration on a push button, an input or a gesture, as if it was pressed.",
+      "fields": {
+        "link": {
+          "name": "Link",
+          "description": "Which link to run. Long press only on a PUSH=LONG button, gesture up / down only on a gesture."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Duration of the long press, in seconds (minimum 0.3)."
+        }
+      }
+    },
+    "execute_detector_link": {
+      "name": "Execute detector link",
+      "description": "Runs a link programmed in the Domintell configuration on a motion detector, as if it detected a motion.",
+      "fields": {
+        "link": {
+          "name": "Link",
+          "description": "Which link to run: start or end of detection."
+        }
+      }
+    }
   }
 }

@@ -9,6 +9,7 @@ from typing import Any
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers import entity_registry as er
 import homeassistant.helpers.config_validation as cv
+import voluptuous as vol
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
@@ -17,6 +18,8 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
@@ -32,7 +35,13 @@ from .domintell_api.controllers.events import EventType
 from .domintell_api.iotypes import MotionState
 from .bridge import DomintellBridge
 from .entity import DomintellEntity, module_found
-from .const import DOMAIN
+from .device_action import async_execute_link, io_link_actions
+from .const import (
+    DOMAIN,
+    ATTR_LINK,
+    DETECTOR_LINK_SERVICE_TYPES,
+    SERVICE_EXECUTE_DETECTOR_LINK,
+)
 
 type ControllerType = (MotionController | ContactController | TamperController)
 
@@ -118,6 +127,13 @@ async def async_setup_entry(
             )
         )
 
+    # Entity service: execute a link of a detector ("By target" in the action editor)
+    entity_platform.async_get_current_platform().async_register_entity_service(
+        SERVICE_EXECUTE_DETECTOR_LINK,
+        {vol.Required(ATTR_LINK): vol.In(DETECTOR_LINK_SERVICE_TYPES)},
+        "async_execute_link",
+    )
+
     # Setup for each binary sensor from domintell resource
     register_items(controller.motion)
 
@@ -155,6 +171,27 @@ class DomintellBinarySensor(DomintellEntity, BinarySensorEntity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, device_id)},
         )
+
+    async def async_execute_link(self, link: str) -> None:
+        """Execute a link of the detector (execute_detector_link service)."""
+        if not self._api.is_connected:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="gateway_not_connected"
+            )
+
+        links = io_link_actions(self._resource)
+        if (
+            self.entity_description.key != "motion"
+            or links is None
+            or link not in links[0]
+        ):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="action_link_not_found",
+                translation_placeholders={"action": link, "subtype": self.entity_id},
+            )
+
+        await async_execute_link(self._resource, link, None)
 
     @property
     def is_on(self) -> bool | None:

@@ -1,0 +1,43 @@
+execute_link:
+  target:
+    entity:
+      integration: domintell
+      domain: event
+  fields:
+    link:
+      required: true
+      default: short_press
+      selector:
+        select:
+          translation_key: link
+          options:
+            - short_press
+            - long_press
+            - gesture_up
+            - gesture_down
+    duration:
+      required: false
+      selector:
+        number:
+          min: 0.3
+          max: 60
+          step: 0.1
+          unit_of_measurement: s
+          mode: box
+
+execute_detector_link:
+  target:
+    entity:
+      integration: domintell
+      domain: binary_sensor
+      device_class: motion
+  fields:
+    link:
+      required: true
+      default: start_detection
+      selector:
+        select:
+          translation_key: detector_link
+          options:
+            - start_detection
+            - end_detection

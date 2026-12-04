@@ -24,5 +24,13 @@
         }
       }
     }
+  },
+  "services": {
+    "execute_link": {
+      "service": "mdi:gesture-tap-button"
+    },
+    "execute_detector_link": {
+      "service": "mdi:motion-sensor"
+    }
   }
 }

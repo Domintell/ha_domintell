@@ -83,42 +83,56 @@ def _get_module(hass: HomeAssistant, device_id: str):
     return api, api.modules.get_module(identifier.split("_")[1])
 
 
+def io_link_actions(resource) -> tuple[list[str], str] | None:
+    """Return (action types, subtype) of the links of an IO, None if it has none."""
+    match resource.io_type:
+        case 2:  # TypeInputIo
+            if resource.link_type == LINK_NONE:
+                return None
+            if resource.link_type == LINK_SHORT_AND_LONG_PUSH:
+                return BUTTON_DEVICE_ACTIONS_LONG_TYPES, f"button {resource.io_offset}"
+            return BUTTON_DEVICE_ACTIONS_SHORT_TYPES, f"button {resource.io_offset}"
+
+        case 53:  # TypeInputTriggerIo
+            if resource.link_type == LINK_NONE:
+                return None
+            return BUTTON_DEVICE_ACTIONS_SHORT_TYPES, f"input {resource.io_offset}"
+
+        case 34:  # TypeMovIo
+            if resource.link_type == LINK_NONE:
+                return None
+            return MOTION_DEVICE_ACTIONS_TYPES, f"detector {resource.io_offset}"
+
+        case 49:  # TypeGestureIo (no link information in the APPINFO)
+            return GESTURE_DEVICE_ACTIONS_TYPES, f"gesture {resource.io_offset}"
+
+    return None
+
+
 def _ios_actions(module) -> list[tuple[Any, str, str]]:
     """Return (io, action type, subtype) for each link of the module."""
     actions = []
     for resource in module:
-        match resource.io_type:
-            case 2:  # TypeInputIo
-                if resource.link_type == LINK_NONE:
-                    continue
-                if resource.link_type == LINK_SHORT_AND_LONG_PUSH:
-                    types = BUTTON_DEVICE_ACTIONS_LONG_TYPES
-                else:
-                    types = BUTTON_DEVICE_ACTIONS_SHORT_TYPES
-                subtype = f"button {resource.io_offset}"
-
-            case 53:  # TypeInputTriggerIo
-                if resource.link_type == LINK_NONE:
-                    continue
-                types = BUTTON_DEVICE_ACTIONS_SHORT_TYPES
-                subtype = f"input {resource.io_offset}"
-
-            case 34:  # TypeMovIo
-                if resource.link_type == LINK_NONE:
-                    continue
-                types = MOTION_DEVICE_ACTIONS_TYPES
-                subtype = f"detector {resource.io_offset}"
-
-            case 49:  # TypeGestureIo (no link information in the APPINFO)
-                types = GESTURE_DEVICE_ACTIONS_TYPES
-                subtype = f"gesture {resource.io_offset}"
-
-            case _:
-                continue
-
+        links = io_link_actions(resource)
+        if links is None:
+            continue
+        types, subtype = links
         actions.extend((resource, action_type, subtype) for action_type in types)
 
     return actions
+
+
+async def async_execute_link(io, action_type: str, duration: float | None) -> None:
+    """Execute one link of an IO (device action and execute_link service)."""
+    match action_type:
+        case "short_press":
+            await io.short_push()
+        case "long_press":
+            await io.long_push(duration or LONG_PUSH_MIN_DURATION)
+        case "start_detection" | "end_detection":
+            await io.execute_link(MOTION_STATES[action_type])
+        case _:
+            await io.execute_link(GESTURE_STATES[action_type])
 
 
 async def async_get_actions(
@@ -193,12 +207,4 @@ async def async_call_action_from_config(
             translation_placeholders={"action": action_type, "subtype": subtype},
         )
 
-    match action_type:
-        case "short_press":
-            await io.short_push()
-        case "long_press":
-            await io.long_push(config.get(CONF_DURATION, LONG_PUSH_MIN_DURATION))
-        case "start_detection" | "end_detection":
-            await io.execute_link(MOTION_STATES[action_type])
-        case _:
-            await io.execute_link(GESTURE_STATES[action_type])
+    await async_execute_link(io, action_type, config.get(CONF_DURATION))
