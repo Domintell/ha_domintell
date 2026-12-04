@@ -171,6 +171,68 @@ This integration supports the following Domintell modules:
   - Radio
   - Temperature profile
 
+## Push buttons, gestures, detectors and links
+
+The integration gives several ways to **react** to a Domintell input (push button, DTSC05 gesture, motion detector, IR receiver) and to **run the links** programmed on it in the configuration of your Domintell system.
+
+### React to an input (triggers)
+
+| Way                                      | Where in the automation editor                                      | Push buttons / inputs                                                            | Gestures (DTSC05)            | Motion detectors         | IR receiver          |
+| ---------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------- | ------------------------ | -------------------- |
+| Device trigger                           | Trigger › By type › Device › _module_                               | Press, Short press, Long press                                                   | Gesture up / down            | Start / end of detection | Key 1 to 32          |
+| Button trigger (Home Assistant 2026.12+) | Trigger › By target › _button_ › Button pressed / held / hold ended | Yes                                                                              | No                           | No                       | No                   |
+| Event entity                             | Trigger › Entity › State, attribute `event_type`                    | `press_start`, `press_end`, `single_press`, `long_press_start`, `long_press_end` | `gesture_up`, `gesture_down` | No                       | `key_01` to `key_32` |
+| Binary sensor                            | Trigger › Entity › State                                            | No                                                                               | No                           | Motion on / off          | No                   |
+
+The DST door station input is an event entity of class `doorbell` with the `ring` and `end_short_push` event types.
+
+### What is received depends on the configuration of your Domintell system
+
+Every push button supports the short press. The long press must be **enabled for the button** in the configuration of your Domintell system (within GoldenGate). The integration cannot see whether it is enabled, except when a long press link is defined: the long press triggers are therefore offered on every button, and only fire when the long press is enabled.
+
+In each cell: device trigger · event types of the entity · button trigger.
+
+| Module                                                      | Long press enabled | Short press                                                  | Long press                                                                         |
+| ----------------------------------------------------------- | ------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| New generation module, or any module when a DNET is present | No                 | Short press · `press_start`, `single_press` · Button pressed | Same as a short press                                                              |
+| New generation module, or any module when a DNET is present | Yes                | Short press · `single_press` · Button pressed                | Long press · `long_press_start`, `long_press_end` · Button held, Button hold ended |
+| Legacy module on a DGQG without DNET                        | No                 | Press · `press_start`, `press_end` · Button pressed          | Same as a short press                                                              |
+| Legacy module on a DGQG without DNET                        | Yes                | Nothing (the gateway only sends a release)                   | Press · `press_start`, `press_end` · Button pressed                                |
+
+Inputs that only support a short press (input trigger IOs) give Short press · `press_start`, `press_end` · Button pressed.
+
+- **Long press**, **Button held** and **Button hold ended** are offered on every button, but only fire when the long press is enabled for the button.
+- **Legacy module without DNET:** the gateway does not tell a short press from a long press. Do not enable the long press on these buttons if you need the short press.
+- **Legacy module behind a DNET:** the gateway sends each press twice (legacy and new generation status), so the device trigger **Press** also fires besides Short press / Long press. Use Short press / Long press.
+- Domintell does not count presses: in **Button pressed**, only "1" press works. 2, 3 or 4 presses never trigger.
+
+### Run a link from Home Assistant (actions)
+
+A link is what an input does according to the configuration of your Domintell system (for example a short press toggles a light). Home Assistant can run it as if the input was used: the gateway executes the link itself.
+
+| Way                                                       | Where in the automation editor           | Push buttons / inputs              | Gestures (DTSC05) | Motion detectors         |
+| --------------------------------------------------------- | ---------------------------------------- | ---------------------------------- | ----------------- | ------------------------ |
+| Device action                                             | Action › By type › Device › _module_     | Short press, Long press (duration) | Gesture up / down | Start / end of detection |
+| Execute link (`domintell.execute_link`)                   | Action › By target › _button or gesture_ | Short press, Long press (duration) | Gesture up / down | No                       |
+| Execute detector link (`domintell.execute_detector_link`) | Action › By target › _motion sensor_     | No                                 | No                | Start / end of detection |
+
+```yaml
+action: domintell.execute_link
+target:
+  entity_id: event.dpbu02_garage_button_1
+data:
+  link: long_press
+  duration: 1.5
+```
+
+Restrictions:
+
+- An action is only offered (device action) or accepted (Execute link) when a **link is defined** for the input in the configuration of your Domintell system: no link means no action.
+- **Long press** is only offered when a long press link is defined for the button. Without it, only Short press. The duration is at least 0.3 s.
+- **DTSC05 gestures:** the integration cannot see whether a link is programmed on a gesture, so the gesture up / down actions are always offered. If no link is programmed on that gesture, running the action does nothing. Gestures right, left and push are not available yet (not supported by the current DTSC05 firmware).
+- With a **device or area as target**, Execute link runs the link of **every** button of the target. Choose the entity to run a single button.
+- After a change in the configuration of your Domintell system (applied within GoldenGate), the gateway restarts and Home Assistant reads the new configuration when it reconnects: the triggers and actions follow automatically.
+
 ## Known limitations
 
 - **Doorstations:** Only Doorbird devices are supported, Ring Bell events and electric strike control are functional. Video and audio streaming support are outside the scope of this integration.
@@ -178,8 +240,10 @@ This integration supports the following Domintell modules:
 - **Shutter modules:** The position information showed in Home Assistant is not accurate. Currently, modules do not provide this information. When the shutter is moving, the position is 50%. If the shutter is stopped, after an upward movement, the position will be 90%, after a downward movement the position will be 10%.
 - **Variables:** Variables defined as "Master Only" are not exposed in Home Assistant.
 - **System variables:** Presence simulation is currently not available for NewGen Masters.
-- **Push buttons:** Depending on the configuration of your Domintell system within the GoldenGate software and the overall installation setup, not all press types are available.
-  - **Example:** If the installation does not have a DNET02 and the push button module is a legacy module, it is not possible to distinguish between a long press and a short press. Only device trigger "push" is usable.
+- **Push buttons:** Depending on the configuration of your Domintell system within the GoldenGate software and the overall installation setup, not all press types are available. Some triggers are offered but never fire on a given button (for example "Long press" or "Button held" when the long press is not enabled for the button). See "Push buttons, gestures, detectors and links" for every case.
+- **Device actions (Domintell links):**
+  - An action is offered only for the links programmed in GoldenGate: none for an input without link, a short press only for "short push" links, a short and a long press for "long push" links. Gestures offer up and down only.
+  - A long press lasts 0.3 s by default (minimum 0.3 s). Its duration can be set in the action, for example to dim a light for a given time.
 - **Thermostat:**
   - For legacy modules, the status update may occur in two steps.
   - The available modes and presets follow the configuration made in GoldenGate. A mode or preset hidden in the configuration is not shown in Home Assistant. If the "off" mode is hidden, the thermostat cannot be turned off or on from Home Assistant.
@@ -187,11 +251,8 @@ This integration supports the following Domintell modules:
   - In "off" mode, the setpoints cannot be changed.
   - The setpoint limits and step come from the configuration (PROG M 37.0 or later). A setpoint outside these limits is refused. With an older PROG M, the default limits are used (heating 10.0 to 30.0 °C, cooling 20.0 to 40.0 °C, step 0.5 °C).
   - With a configuration generated by PROG M 42.0 to 42.3.1, the "auto", "dry" and "fan only" modes may be shown on classic temperature sensors that do not support them. Generate and send the configuration again with PROG M 42.3.2 or later.
-- **Device actions (Domintell links):**
-  - An action is offered only for the links programmed in GoldenGate: none for an input without link, a short press only for "short push" links, a short and a long press for "long push" links. Gestures offer up and down only.
-  - A long press lasts 0.3 s by default (minimum 0.3 s). Its duration can be set in the action, for example to dim a light for a given time.
 - **DFAN01:** Changing mode or speed has no effect. This module is driven by a sensor and its temperature profile.
-- **DGQG01:** Compatibility with masters DGQG01 in association with the DNET01 module is not longer guaranteed.
+- **DGQG01:** Compatibility with masters DGQG01 in association with the DNET01 module is no longer guaranteed.
 - **Colour lights (DRGBW01, DDMX01, DDMX02):**
   - Home Assistant shows the colour at full value and the brightness on its own. Without an intensity channel (DRGBW01, DMX RGB and RGBW), the brightness scales the colour. With an intensity channel (DMX RGBI and RGBWI), the brightness is the intensity channel, and the white channel is scaled by the integration, because the intensity channel does not act on white.
   - The HSV control of the DRGBW01 is not used: the light is controlled with its R, G, B and W channels.
@@ -200,6 +261,7 @@ This integration supports the following Domintell modules:
   - A DDMX02 slave with no type in GoldenGate (type 0) is an on / off light only, and a warning is logged. Set its type in GoldenGate to control its colour or brightness.
   - The DDMX01 and the groups of DRGBW01 or DMX outputs only accept commands channel by channel. A colour change sends one command per channel, so the light may show intermediate colours for a moment.
   - While the colour cycle of a DDMX01 is running, Home Assistant keeps the last known colour. The colour cycle cannot be started or stopped from Home Assistant.
+- **Groups:** A group is controlled with the commands of its type and its state is the state of its reference output. Groups only accept legacy commands: colour groups (DRGBW01, DMX) are controlled channel by channel
 
 ## Troubleshooting
 
