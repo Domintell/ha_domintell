@@ -635,6 +635,8 @@ class LpStatus:
                 "CL6",
             ):
                 self._io_type = 15  # TypeLed8cIo
+            elif self._module_type in ("PBL", "PRL"):
+                self._io_type = 20  # TypePbLcdIo
             elif self._module_type in ("TRV", "TPV"):
                 self._io_type = 6  # TypeTrvIo
             elif self._module_type in ("V24"):
@@ -784,6 +786,11 @@ class LpCommand:
         if self._io_type in (6, 7):
             if self._io_offset <= 4:
                 io_num = (self._io_offset * 2) - 1
+
+        # For DMV01 auxiliary outputs (TypeTorIo 1 and 2): index 4 and 5
+        # (index 1 to 3 are the fan speeds)
+        if self._module_type == "DMV" and self._io_type == 1:
+            io_num = self._io_offset + 3
 
         # For Dali (TypeDali)
         if self._io_type == 29:
