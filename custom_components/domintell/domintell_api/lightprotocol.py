@@ -1586,6 +1586,15 @@ def convert_legacy_to_new_gen(legacy_status: LpStatus) -> list[LpStatus] | None:
             legacy_status._legacy = False
             new_gen_status_list = [legacy_status]
 
+    elif legacy_status.io_type == 34:  # TypeMovIo (DET: DMOV01, DMOV02, DMOV05)
+        # legacy format: 1 -> Start Of Detection, 0 -> End Of Detection
+        # newGen format: 1 -> Start Of Detection, 2 -> End Of Detection
+        #                (0 -> Unknown)
+        status = copy.deepcopy(legacy_status)
+        status._legacy = False
+        status._data = [1 if data == 1 else 2 for data in legacy_status.data]
+        new_gen_status_list.append(status)
+
     # TODO LT2, LT4,
     else:
         legacy_status._legacy = False
