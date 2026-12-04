@@ -24,6 +24,7 @@ from .lightprotocol import (
     convert_legacy_to_new_gen,
 )
 
+_LOGGER = logging.getLogger(__name__)
 
 # Create SSL context without certificate verification
 ssl_context = ssl.SSLContext()
@@ -89,7 +90,7 @@ def parse_discover(message: str) -> dict | None:
                     "ip": module_ip,
                 }
         except Exception as ex:
-            print("Error parsing websocket server info:", ex)
+            _LOGGER.warning("Error parsing websocket server info: %s", ex)
 
     return None
 
@@ -478,11 +479,11 @@ class DomintellClient:
 
     def _on_lp_version(self, message: str) -> None:
         self._lp_version = parse_lp_version(message)
-        print("LP Version:", self._lp_version)
+        self._logger.debug("LP version: %s", self._lp_version)
 
     def _on_discover_message(self, message: str) -> None:
         self._server_info = parse_discover(message)
-        print("Client info:", self._server_info)
+        self._logger.debug("Client info: %s", self._server_info)
 
     async def _listen_for_messages(self) -> None:
         while True:

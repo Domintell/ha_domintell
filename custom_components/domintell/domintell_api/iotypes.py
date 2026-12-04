@@ -2733,7 +2733,10 @@ class DfanComboIO(BaseIO):
         if self._state.speed != 0:
             await self._gateway._client.send_message(message)
         else:
-            print("To set Heating/Cooling need to change change T° sensor setpoint!")
+            _LOGGER.warning(
+                "%s: to set heating/cooling, change the temperature sensor setpoint",
+                self.id,
+            )
 
     async def _send_command(self, cmd: str, value: int = 0) -> None:
         command_message = LpCommand(self.id, cmd, [value])
@@ -3071,7 +3074,11 @@ class SensorIO(BaseIO):
                 else True
             )
         except Exception:
-            print("Thermostat configuration data is incorrect")
+            _LOGGER.warning(
+                "%s: thermostat configuration data is incorrect: %s",
+                self.id,
+                self.extra_info,
+            )
             self._configuration = ThermostatConfig()
 
     @property

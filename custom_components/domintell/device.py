@@ -4,19 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from homeassistant.const import (
-    ATTR_IDENTIFIERS,
-    ATTR_SERIAL_NUMBER,
-    ATTR_MANUFACTURER,
-    ATTR_MODEL,
-    ATTR_MODEL_ID,
-    ATTR_NAME,
-    ATTR_SW_VERSION,
-    ATTR_HW_VERSION,
-    ATTR_CONNECTIONS,
-    ATTR_DEFAULT_NAME,
-    ATTR_SUGGESTED_AREA,
-)
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -45,15 +32,17 @@ async def async_setup_devices(bridge: DomintellBridge):
         bridge_id = f"{entry.unique_id}_{bridge.bridge_id}"  # ie: "dgqg04-253_520000FD"
         device_id = f"{entry.unique_id}_{resource.id}"  # ie: "dgqg04-253_0A0012BF"
 
+        # Keyword arguments of async_get_or_create (the ATTR_* constants of
+        # homeassistant.const are deprecated since HA 2026.12)
         params = {
-            ATTR_IDENTIFIERS: {(DOMAIN, device_id)},  # ie "dgqg04-253_0600052F"
-            ATTR_SERIAL_NUMBER: f"{resource.module_number} ({resource.serial_number})",
-            ATTR_SW_VERSION: resource.software_version,
-            # ATTR_HW_VERSION: # TODO Not available at the moment
-            ATTR_NAME: resource.name,  # ie "DBIR01-1327" or "DDBIR01-1327-VIRTUAL"
-            ATTR_MODEL: resource.model,  # ie "DBIR01" or "DBIR01-VIRTUAL"
-            # ATTR_MODEL_ID: resource.model,  # TODO (appears in parentheses)
-            ATTR_MANUFACTURER: resource.manufacturer,  # "Domintell"
+            "identifiers": {(DOMAIN, device_id)},  # ie "dgqg04-253_0600052F"
+            "serial_number": f"{resource.module_number} ({resource.serial_number})",
+            "sw_version": resource.software_version,
+            # "hw_version": # TODO Not available at the moment
+            "name": resource.name,  # ie "DBIR01-1327" or "DDBIR01-1327-VIRTUAL"
+            "model": resource.model,  # ie "DBIR01" or "DBIR01-VIRTUAL"
+            # "model_id": resource.model,  # TODO (appears in parentheses)
+            "manufacturer": resource.manufacturer,  # "Domintell"
         }
 
         # Add via_device if necessary

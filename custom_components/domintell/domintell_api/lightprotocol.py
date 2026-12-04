@@ -1,6 +1,6 @@
 import re
 import copy
-import traceback
+import logging
 
 from .const import (
     IO_TYPES_STRING,
@@ -19,6 +19,51 @@ from .const import (
     cmd_type_new_gen,
     cmd_type_legacy,
 )
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def legacy_temp_extra_info_to_new_gen(extra_info: list[str]) -> list[str]:
+    """Convert the legacy APPINFO extra info of a temperature sensor into new gen format.
+
+    extra_info = ['NOLINK', 'LOCAL', 'HMR=0x70-HMT=0x00', 'LHH=30.0-LHL=10.0-LCH=40.0-LCL=20.0-ISP=0.5']
+    or           ['LOCAL', 'HMR=0x70-HMT=0x00', 'LHH=30.0-LHL=10.0-LCH=40.0-LCL=20.0-ISP=0.5']
+    newGen -> <regul_mask>|<temperature_mask>|<heat_limit_high>|<heat_limit_low>|<cool_limit_high>|<cool_limit_low>|<setpoint_step>
+    """
+    if len(extra_info) == 0:
+        return ["0"]
+
+    exclusion_values = ["NOLINK", "LOCAL"]
+    local_extra_info = [x for x in extra_info if x not in exclusion_values]
+    final_extra_info = []
+
+    # Extract regul. and temp. mask
+    mask_pattern = r"HMR=(\w+)-HMT=(\w+)"
+    match_mask = re.search(mask_pattern, local_extra_info[0])
+    if match_mask:
+        HMR = match_mask.group(1)
+        HMT = match_mask.group(2)
+        final_extra_info = [HMR, HMT]
+
+    # Extract data
+    if len(local_extra_info) >= 2:
+        # data_pattern = r"(LHH|LHL|LCH|LCL|ISP)=(\d+\.\d+)"
+        data_pattern = r"LHH=(\d+\.\d+)-LHL=(\d+\.\d+)-LCH=(\d+\.\d+)-LCL=(\d+\.\d+)-ISP=(\d+\.\d+)"
+        match_data = re.search(data_pattern, local_extra_info[1])
+
+        if match_data:
+            LHH, LHL, LCH, LCL, ISP = match_data.groups()
+            final_extra_info.extend([LHH, LHL, LCH, LCL, ISP])
+
+    link = None
+    if extra_info[1] == "LOCAL":
+        if extra_info[0] != "NOLINK":
+            link = extra_info[0]
+
+    if link:
+        final_extra_info.extend([link])
+
+    return final_extra_info
 
 
 def is_new_gen_status(message: str) -> bool:
@@ -971,7 +1016,7 @@ class LpAppInfo:
 
         if module_type not in LEGACY_MODULE_TYPE_LIST:
             # "ZON", "TPR", "TPL", "STA", "CAM", "FRO", "RS2", "TSB" will be ignored too
-            print("Not concerns a legacy module type, line ignored")
+            _LOGGER.debug("Not a legacy module type, line ignored: %s", line)
             return None
 
         # Extract extra informations
@@ -1063,11 +1108,8 @@ class LpAppInfo:
             elif len(extra_info) >= 2 and "LOCAL" in extra_info:
                 # Format: ["NOLINK","LOCAL", "HMR=0xF0-HMT=0x00", "LHH=30.0-LHL=10.0-LCH=40.0-LCL=20.0-ISP=0.5"]
                 # or      ["LOCAL", "HMR=0xF0-HMT=0x00", "LHH=30.0-LHL=10.0-LCH=40.0-LCL=20.0-ISP=0.5"]
-                # if extra_info[1] == "LOCAL":
-                #     extra_info = ["TEMP", extra_info[2], extra_info[3]]
-                # else:
-                #     extra_info = ["TEMP", extra_info[1], extra_info[2]]
-
+                # Temperature sensor mode: same extra info as a DTEM01 (TE1)
+                extra_info = legacy_temp_extra_info_to_new_gen(extra_info)
                 io_type = 8  # "TypeSensorsIo"
             else:
                 # Wrong string format, default to analog
@@ -1207,45 +1249,7 @@ class LpAppInfo:
             # Case of typeSensorIo: Convert extra_info into new gen format
             if module_type in LEGACY_MODULE_WITH_TEMP_SENSOR_LIST:
                 if io_type == 8:  # TypeSensorIo
-                    # extra_info = ['NOLINK', 'LOCAL', 'HMR=0x70-HMT=0x00', 'LHH=30.0-LHL=10.0-LCH=40.0-LCL=20.0-ISP=0.5']
-                    # or           ['LOCAL', 'HMR=0x70-HMT=0x00', 'LHH=30.0-LHL=10.0-LCH=40.0-LCL=20.0-ISP=0.5']
-                    # newGen -> <regul_mask>|<temperature_mask>|<heat_limit_high>|<heat_limit_low>|<cool_limit_high>|<cool_limit_low>|<setpoint_step>
-                    if len(extra_info) == 0:
-                        extra_info = ["0"]
-                    else:
-                        exclusion_values = ["NOLINK", "LOCAL"]
-                        local_extra_info = [
-                            x for x in extra_info if x not in exclusion_values
-                        ]
-                        final_extra_info = []
-
-                        # Extract regul. and temp. mask
-                        mask_pattern = r"HMR=(\w+)-HMT=(\w+)"
-                        match_mask = re.search(mask_pattern, local_extra_info[0])
-                        if match_mask:
-                            HMR = match_mask.group(1)
-                            HMT = match_mask.group(2)
-                            final_extra_info = [HMR, HMT]
-
-                        # Extract data
-                        if len(local_extra_info) >= 2:
-                            # data_pattern = r"(LHH|LHL|LCH|LCL|ISP)=(\d+\.\d+)"
-                            data_pattern = r"LHH=(\d+\.\d+)-LHL=(\d+\.\d+)-LCH=(\d+\.\d+)-LCL=(\d+\.\d+)-ISP=(\d+\.\d+)"
-                            match_data = re.search(data_pattern, local_extra_info[1])
-
-                            if match_data:
-                                LHH, LHL, LCH, LCL, ISP = match_data.groups()
-                                final_extra_info.extend([LHH, LHL, LCH, LCL, ISP])
-
-                        link = None
-                        if extra_info[1] == "LOCAL":
-                            if extra_info[0] != "NOLINK":
-                                link = extra_info[0]
-
-                        extra_info = final_extra_info
-
-                        if link:
-                            extra_info.extend([link])
+                    extra_info = legacy_temp_extra_info_to_new_gen(extra_info)
 
         # Ignore unsupported io_type
         if io_type not in SUPPORTED_IO_TYPE_LIST:
@@ -1364,7 +1368,7 @@ class LpAppInfo:
     def _parse_appinfo(self):
         # Extract and process APPINFO
         # ie: "(PROG M 40.0 00/00/00 00h00 Rev=3 CP=UTF-8) => MyHome :"
-        print("Parsing APPINFO...")
+        _LOGGER.debug("Parsing APPINFO")
 
         lines = self._message.splitlines()
         first_ligne = lines[0]  # Extract first line
@@ -1433,13 +1437,11 @@ class LpAppInfo:
                 else:
                     result = self._parse_new_gen_line(line)
 
-            except Exception as ex:
-                print("An error occured during parse line:", line)
-                print("Error:", ex)
-                traceback.print_exc()
+            except Exception:
+                _LOGGER.exception("Error parsing APPINFO line: %s", line)
                 result = None
 
-            print("result:", result)  # TODO
+            _LOGGER.debug("APPINFO line: %s -> %s", line, result)
 
             # Add IO
             if result is not None:
@@ -1519,8 +1521,11 @@ def convert_legacy_to_new_gen(legacy_status: LpStatus) -> list[LpStatus] | None:
 
                 new_gen_status_list.append(status)
             except Exception as ex:
-                print(
-                    f"Error convert {legacy_status.module_type} legacy status into newGen for data[{index}]: {ex}"
+                _LOGGER.warning(
+                    "Error converting %s legacy status into newGen for data[%s]: %s",
+                    legacy_status.module_type,
+                    index,
+                    ex,
                 )
                 continue
 

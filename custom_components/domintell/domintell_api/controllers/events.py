@@ -242,8 +242,11 @@ class EventsController:
 
                         muliple_sub_status.append(sub_status)
                     except Exception as ex:
-                        print(
-                            f"Error split {status.module_type} status into sub-status for data[{index}]: {ex}"
+                        self._logger.warning(
+                            "Error splitting %s status into sub-status for data[%s]: %s",
+                            status.module_type,
+                            index,
+                            ex,
                         )
                         continue
             else:
