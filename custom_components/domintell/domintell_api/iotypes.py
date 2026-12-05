@@ -2573,6 +2573,19 @@ class GestureIO(BaseIO):
     async def update_state(self) -> None:
         await self._send_command("Get Status")
 
+    @property
+    def has_link(self) -> bool:
+        """Return False only if the APPINFO says that no link is programmed.
+
+        The APPINFO gives no link information for the gestures yet (gateway
+        bug confirmed by Domintell). Later, a "/0" at the end of the line will
+        mean "no link". Until then, an empty extra info does not mean "no link".
+        """
+        if not self.extra_info:
+            return True
+
+        return link_type_from_extra_info(self.extra_info) != LINK_NONE
+
     async def execute_link(self, gesture: GestureState) -> None:
         _LOGGER.debug("Execute link for %s of GestureIO id: %s", gesture, self.id)
         match gesture:

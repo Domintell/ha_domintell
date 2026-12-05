@@ -103,7 +103,9 @@ def io_link_actions(resource) -> tuple[list[str], str] | None:
                 return None
             return MOTION_DEVICE_ACTIONS_TYPES, f"detector {resource.io_offset}"
 
-        case 49:  # TypeGestureIo (no link information in the APPINFO)
+        case 49:  # TypeGestureIo: empty extra info = link (no information yet)
+            if not resource.has_link:
+                return None
             return GESTURE_DEVICE_ACTIONS_TYPES, f"gesture {resource.io_offset}"
 
     return None
