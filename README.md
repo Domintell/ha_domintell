@@ -129,7 +129,7 @@ This integration supports the following Domintell modules:
   - DMOV07
   - DWIND01
   - DFAN01 (Read Only)
-  - DPBRTHERMO01
+  - DPBRTHERM01
   - DELEC01
 - **Screens:**
   - DTSC02/04
