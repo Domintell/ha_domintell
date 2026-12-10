@@ -835,7 +835,7 @@ class DELEC01(BaseModule):
 
 
 class DMV01(BaseModule):
-    """Representation of Domintell DMV01 virtual module."""
+    """Representation of Domintell DMV01 module."""
 
     def __init__(self, id: str, sw_version: str | None = None) -> None:
         super().__init__("DMV", id, sw_version)
@@ -846,7 +846,7 @@ class DMV01(BaseModule):
 
 
 class DFAN01(BaseModule):
-    """Representation of Domintell DFAN01 virtual module."""
+    """Representation of Domintell DFAN01 module."""
 
     def __init__(self, id: str, sw_version: str | None = None) -> None:
         super().__init__("FAN", id, sw_version)
@@ -869,7 +869,7 @@ class DOORSTATION(BaseModule):
 
 
 class DDIR0x(BaseModule):
-    """Representation of Domintell DDIR01 and DDIR02 virtual module."""
+    """Representation of Domintell DDIR01 and DDIR02 module."""
 
     def __init__(self, id: str, sw_version: str | None = None) -> None:
         super().__init__("DIR", id, sw_version)
